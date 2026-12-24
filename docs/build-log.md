@@ -76,7 +76,7 @@ Committed the P1 verification docs locally as `074ed09` before implementing P2. 
 | RTO | `RTO_CONFIRMED`; one `RTO_CONFIRMED`, after confirming the prior “not ordered” turn. Physical return was not verified. |
 | STOP | `NDR`; `opted_out: true`; one `CUSTOMER_OPTED_OUT`; zero later replies. Lost-response/retry behavior was tested against fake TMS, not induced in live sandbox. |
 
-**Gaps:** P2 remains local; Render still runs P1. The demo poller was tested with fake HTTP and real Atlas, not enabled for the live owner tenant. Live polling needs a dedicated `TMS_DEMO_API_KEY` and an explicit synthetic `TMS_DEMO_AWBS` cohort; keep one instance. Human-send suppression is tested at the internal service boundary; authenticated ops UI/routes are P3. Reminder delivery is in-app only. Language support is deterministic and conservative (no unrestricted natural-language parser or pilot accuracy claim); suppression falls back to shipment for missing/unrecognized phone and legacy cases. No production or model keys needed for these smoke scripts.
+**Initial gaps at handoff:** P2 had not yet been deployed and the demo poller had only been tested with fake HTTP and real Atlas (see subsequent verification below). Owner demo polling needs a dedicated `TMS_DEMO_API_KEY` and an explicit synthetic `TMS_DEMO_AWBS` cohort; keep one instance. Human-send suppression is tested at the internal service boundary; authenticated ops UI/routes are P3. Reminder delivery is in-app only. Language support is deterministic and conservative (no unrestricted natural-language parser or pilot accuracy claim); suppression falls back to shipment for missing/unrecognized phone and legacy cases. No production or model keys needed for these smoke scripts.
 
 ## P2 negative-case demonstration — 2026-12-25, 00:04 IST
 
@@ -86,11 +86,15 @@ Re-ran `npm run typecheck` and `npm run smoke:p2` against a new disposable tenan
 
 `npm run typecheck && npm run smoke:p2:demo` passed. A new disposable tenant's real open feed advanced to page 2 and stored cursor 3. Of two explicitly allowed candidates, exactly one enrolled (cap 1) and the same case/opening/cursor persisted after a local app restart against Atlas test. Judge start with the demo key returned 403 and judge reply to the demo case returned 404. No TMS shipment writes, owner demo configuration changes, or identifiers in output.
 
+## P2 production verification — 2026-12-25, 00:11 IST
+
+At the entrant's request, pushed `fedc04c` to the existing private repository. Render auto-deploy `dep-dcmme3q9lscs73fg51u0` reached `live`; public `/readyz` returned 200. `P2_SMOKE_URL=https://dellivery-ndr-rescue-nlbh.onrender.com npm run smoke:p2` passed with a fresh disposable tenant: unserviceable pincode left the address unchanged; valid correction, prepaid pending, return acceptance, and opt-out each had one matching independent TMS event. Post-STOP reschedule and repeated STOP returned no replies, with no next attempt scheduled. `P1_SMOKE_URL=https://dellivery-ndr-rescue-nlbh.onrender.com npm run smoke:p1` also passed: 2026-12-26 morning IST, one app commit and one TMS reattempt event on a different disposable tenant. No Render variables or owner demo cohort were changed. No P3 work.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
-- [x] P2 — local code/tests and live disposable TMS readbacks verified; Render remains on P1
+- [x] P2 — local checks, live disposable demo poll and production judge-to-TMS smoke verified
 - [ ] P3 — ops workflow and judge UX
 - [ ] P4 — eval, release and walkthrough
 

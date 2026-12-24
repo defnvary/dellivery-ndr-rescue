@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** [P1 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). P2 adds localized address correction, prepaid, return and opt-out, plus silence jobs and a dedicated demo poller. P2 was exercised locally against Atlas and real disposable TMS, not deployed. No ops console yet.
+**Status:** [P2 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). Reschedule, address correction, prepaid, return and opt-out passed production smoke tests with disposable TMS tenants. The demo poller passed a separate live disposable-tenant test with Atlas test; no owner demo cohort was enabled. No ops console yet.
 
 ## Configure Atlas
 
