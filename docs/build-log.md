@@ -31,9 +31,17 @@ The entrant configured the ignored `.env` for development. GPT 6.2 Sol ran a loc
 
 At the entrant's direction, the ignored `.env.test` reuses the non-production Atlas URI while the test harness selects `dellivery_ndr_test`. `npm run test:integration` passed (1 test): the Atlas test database initialized its startup index and preserved the marker across reconnect. The credential was not printed or committed. Hosted HTTPS readiness and persistence are the remaining P0 gate.
 
+## Render public HTTPS verification — 2026-12-24, 22:49 IST
+
+The entrant supplied the Render URL. External HTTPS GET checks against `https://dellivery-ndr-rescue-nlbh.onrender.com` returned 200 for the landing page, its same-origin JavaScript asset, `/healthz` (`ok`), and `/readyz` (`ready`). The health response alone does not identify the database or confirm the hosting plan.
+
+## Render restart persistence — 2026-12-24, 22:57 IST
+
+The entrant restarted the Render service and confirmed the `ndr-rescue` marker in `dellivery_ndr_prod.app_metadata` had the same `_id` and `initializedAt` before and after the restart. No raw values were shared. An independent HTTPS recheck returned `200 {"status":"ready"}` after the restart. The host's no-sleep plan was not independently checked.
+
 ## Milestones
 
-- [ ] P0 — skeleton, live TMS contracts, and Atlas dev/test verified; hosted readiness/persistence pending
+- [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [ ] P1 — thin complete vertical slice
 - [ ] P2 — coverage and safety
 - [ ] P3 — ops workflow and judge UX

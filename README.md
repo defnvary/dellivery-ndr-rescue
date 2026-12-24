@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** P0 app skeleton builds and the disposable TMS contract probe is complete. Live Atlas checks and public deployment are pending credentials and hosting approval. Chat, the agent, and ops workflows are not implemented yet.
+**Status:** The [P0 skeleton is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). Public HTTPS readiness, Atlas dev/test checks, hosted restart persistence, and the disposable TMS contract probe passed. Chat, the agent, and ops workflows are not implemented yet.
 
 ## Configure Atlas
 
@@ -47,7 +47,7 @@ Run `npm run test:integration` from an allowlisted network with `MONGODB_TEST_UR
 
 1. Owner: approve an always-on Docker web service and its cost. Use the root `Dockerfile`, one instance, platform-provided `PORT` (or `3000`), and `/readyz` as the health check. Terminate HTTPS at the host; use the host-provided HTTPS URL.
 2. Owner: allow the host's outbound network in Atlas. Configure the production-scoped `MONGODB_URI` in the host secret store and set `NODE_ENV=production`; the app selects `dellivery_ndr_prod`. Do not paste the URI in chat, Git, or build arguments. P0 needs no TMS or model credential on the host.
-3. Verify public HTTPS for `/`, `/healthz`, and `/readyz`. Check that the `app_metadata` document for `service: "ndr-rescue"` keeps the same `_id` and `initializedAt` across a host restart and that readiness recovers. Do not expose Mongo directly or publish the metadata document. This step is still pending.
+3. Verify HTTPS for `/`, `/healthz`, and `/readyz`. Check that the `app_metadata` document for `service: "ndr-rescue"` in `dellivery_ndr_prod` keeps the same `_id` and `initializedAt` across a host restart and that readiness recovers. These checks passed on the linked deployment. Do not expose Mongo directly or publish the metadata document.
 
 ## Specs and evidence
 
