@@ -16,9 +16,16 @@
 4. `tms.ts` reserves each outbound start in Mongo before transmission, with a rolling per-key cap of 28/min and a persisted Retry-After block. Local concurrency reserves capacity for writes; there is no background feed polling. The runtime runs one non-overlapping recovery timer. Keep the service single-instance and secrets stable; key rotation/recovery of credentials under an old key is not implemented.
 5. Eval views expire after seven days by default. The recovery loop scrubs expired credentials, AWBs, commands, transcript and timeline; an opaque tombstone keeps the case uniqueness constraint. Commands automatically retry for at most 30 minutes and five claims, then need operator investigation (no ops UI in P1).
 
-## Target beyond P1
+## P2 additions (implemented locally)
 
-The following diagram, separate collections, concurrency design, and metric definitions describe the target application. They are not the data model shipped by P1.
+- `policy.ts` selects one of four deterministic language packs and yields an action, a proposal, or a template. It never calls a model. Address drafts are retained privately so corrections can replace just the pincode; the TMS adapter requires `valid && serviceable`. Each accepted mutation is checked against its observed response contract before emitting success, and payment links are never surfaced. An addressed case can later authorize a separate reattempt with its own ledger key.
+- The embedded ledger has a separate opt-out command. A Mongo transaction on a tenant/customer HMAC guard serializes STOP, stage, messages, reminders, and the internal human-send boundary across known sibling shipments. STOP latches before TMS I/O, cancels queued work, and records one local acknowledgment. A flight already started is not undone; its later result never bypasses suppression. Phones are normalized for identity only; when unavailable/unrecognized, the guard falls back to the AWB. Legacy P1 rows without an identity use that fallback.
+- A job timestamp in the conversation gives one reminder at 30 minutes, then a durable `needs_ops` handoff 60 minutes after that reminder. A stale reminder goes straight to handoff. The worker uses compare-and-set and will not send after STOP, reply, or closure. The handoff is internal only; `humanReply` is an internal policy boundary, not a public route. There is no external messaging adapter or ops inbox.
+- `demo-poll.ts` reads only the dedicated environment key, shares the central TMS limiter, persists the next page after processing, and caps enrollment to explicitly allowlisted synthetic AWBs. One process runs one poll tick at a time. Demo and eval use separate tenant scopes, and the judge route cannot open or use demo cases. An opaque suppression guard survives transcript expiry.
+
+## Target beyond P2
+
+The following diagram, separate collections, concurrency design, and metric definitions describe the target application, not the exact P2 data model.
 
 ```mermaid
 flowchart LR

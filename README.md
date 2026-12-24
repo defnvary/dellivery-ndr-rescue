@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** [P1 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The `CUSTOMER_NOT_REACHABLE` reattempt flow passed a deployed smoke test against a disposable TMS tenant, including independent shipment readback. Other conversation flows and the ops console are not implemented yet.
+**Status:** [P1 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). P2 adds localized address correction, prepaid, return and opt-out, plus silence jobs and a dedicated demo poller. P2 was exercised locally against Atlas and real disposable TMS, not deployed. No ops console yet.
 
 ## Configure Atlas
 
@@ -39,12 +39,14 @@ npm run build
 bash scripts/smoke-docker.sh  # clean app-only image build; no Atlas credentials needed
 npm run smoke:tms             # live; creates a disposable sandbox tenant, then reads
 npm run smoke:tms -- --actions # also creates fresh NDRs and writes in that throwaway tenant only
-npm run smoke:p1                # local Express + Atlas test + real disposable TMS
+npm run smoke:p1               # local Express + Atlas test + real disposable TMS
+npm run smoke:p2               # address, prepaid, return and STOP + redacted TMS readback
+npm run smoke:p2:demo          # disposable live demo feed + capped enrollment/restart in Atlas test
 ```
 
 Optionally build first and set `P1_BROWSER_BIN=/path/to/chromium` for `smoke:p1` to check the rendered opening and booked timeline. After the owner deploys P1, run `P1_SMOKE_URL=https://<approved-host> npm run smoke:p1` to check the deployed build; this creates a new disposable TMS tenant and exercises the judge API.
 
-Run `npm run test:integration` from an allowlisted network with `MONGODB_TEST_URI` configured. It checks startup persistence and starts two successive Express processes against `dellivery_ndr_test` with a loopback fake TMS. The fake commits then loses the reply; the restarted app reuses the persisted key/body and finalizes once. The test never falls back to the dev URI or drops the database. Default CI runs only the credential-free checks and app-image smoke. It does not contact Atlas or TMS or use private fixtures. `PILOT_DATA_DIR=/path/to/private/extract npm run eval:pilot` validates and counts the 300 conversation fixtures without invoking an agent, contacting the TMS or logging row values. Keep the [pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip) outside Git or under ignored `data/pilot/`.
+Run `npm run test:integration` from an allowlisted network with `MONGODB_TEST_URI` configured. It checks startup persistence, crash recovery with a fake TMS, and P2 consent, STOP, silence jobs, tenant isolation, and pagination using `dellivery_ndr_test`. The tests never fall back to the dev URI or drop the database. Default CI runs only the credential-free checks and app-image smoke. It does not contact Atlas or TMS or use private fixtures. `PILOT_DATA_DIR=/path/to/private/extract npm run eval:pilot` validates and counts the 300 conversation fixtures without invoking an agent, contacting the TMS or logging row values. Keep the [pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip) outside Git or under ignored `data/pilot/`.
 
 ## Deploy the skeleton (owner approval required)
 
@@ -52,11 +54,17 @@ Run `npm run test:integration` from an allowlisted network with `MONGODB_TEST_UR
 2. Owner: allow the host's outbound network in Atlas. Configure the production-scoped `MONGODB_URI` in the host secret store and set `NODE_ENV=production`; the app selects `dellivery_ndr_prod`. Do not paste the URI in chat, Git, or build arguments. P0 needs no TMS or model credential on the host.
 3. Verify HTTPS for `/`, `/healthz`, and `/readyz`. Check that the `app_metadata` document for `service: "ndr-rescue"` in `dellivery_ndr_prod` keeps the same `_id` and `initializedAt` across a host restart and that readiness recovers. These checks passed on the linked deployment. Do not expose Mongo directly or publish the metadata document.
 
-## Enable and try P1
+## Enable and try the conversation flows
 
 Set `ENABLE_EVAL_API=true`, `TENANT_KEY_ENCRYPTION_KEY`, and `FINGERPRINT_SECRET` in your private dev `.env` or the production host’s runtime secret store. Generate the two secrets separately with `openssl rand -base64 32`; keep them unchanged across restarts. Do not use `VITE_` variables. There is no global demo or model key. `EVAL_RETENTION_DAYS` defaults to 7.
 
-Start a conversation through the exact judge POST route in [`docs/tms-and-api.md`](docs/tms-and-api.md) with the AWB and bearer from your disposable tenant. Open `/#chat=<conversation_id>` in the same app. This link is private: anyone who has it can view the timeline or reply. Only one reschedule is permitted per NDR in this slice. Send a clear day and slot (e.g. “Please try again tomorrow morning”), and use **Check status** if TMS has not confirmed the booking yet.
+Start a conversation through the judge POST route in [`docs/tms-and-api.md`](docs/tms-and-api.md) with an AWB and bearer from your disposable tenant. Open `/#chat=<conversation_id>` in the same app. This link is private: anyone who has it can view the timeline or reply. Send one clear day and slot, or give address fields as `house/flat and street; landmark; city; pincode`. Prepaid and a claimed wrong order ask for confirmation unless a supported instruction is explicit. **Check status** refreshes pending outcomes. STOP silences further replies immediately, before TMS opt-out is confirmed. No payment credentials are collected.
+
+The app uses deterministic templates for English, Hinglish, Hindi and Tamil. No model calls, payment links, production messaging channel, or ops UI. Reminders and handoffs are records in the app, not external delivery notifications.
+
+## Optional dedicated demo polling
+
+Set `TMS_DEMO_API_KEY` to a dedicated sandbox key and `TMS_DEMO_AWBS` to explicitly allowed synthetic AWBs from that tenant. With either unset no enrollment occurs. `DEMO_ENROLLMENT_LIMIT` defaults to 10 and `TMS_POLL_INTERVAL_SECONDS` to 60. The poller follows saved page cursors through the open feed, dedupes by tenant/NDR, and never polls judge credentials. The judge router rejects the demo key and demo conversation IDs. Keep a single Render instance; demo enrollment assumes one poller. Demo inbox and operator authentication are deliberately P3.
 
 ## Specs and evidence
 

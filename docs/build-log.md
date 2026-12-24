@@ -57,11 +57,40 @@ Committed the P0 verification docs locally as `243ee21` before starting P1. GPT 
 
 The first Render deploy of `75f2050` exited on invalid evaluator secrets. With the entrant's approval, updated only `ENABLE_EVAL_API` and the two evaluator secrets using Render MCP, then used the Render CLI to deploy that exact commit. Deploy `dep-dcmlt1v40ujc73bcsm3g` reached `live`; public `/readyz` returned 200. `P1_SMOKE_URL=https://dellivery-ndr-rescue-nlbh.onrender.com npm run smoke:p1` passed against a new disposable tenant: both judge requests returned 200, the booking for 2026-12-25 morning IST was confirmed, and the app timeline and independent shipment GET each showed exactly one schedule event. No secret, tenant identifier, or customer data was recorded. P2 was not started.
 
+## P2 — 2026-12-24, 23:34–23:56 IST
+
+Committed the P1 verification docs locally as `074ed09` before implementing P2. GPT 6.2 Sol implemented the localized deterministic policy (`server/src/policy.ts`), typed TMS checks (`eval-tms.ts`), durable mutations/suppression/silence jobs (`eval-service.ts`), dedicated cohort poller (`demo-poll.ts`), and minimal new chat timeline labels. No model calls, prompt construction, Render changes, publishing, or P3 work. No entrant P2 review yet.
+
+| Check | Result |
+|---|---|
+| Build and unit checks | `npm ci`, `npm run typecheck`, `npm test` (47 passed), `npm run build`, and `bash scripts/smoke-docker.sh` passed. Unit cases cover script switches, ambiguous/negative input, STOP variants, no-promise, redirect, and abuse closure. |
+| Atlas integration | `npm run test:integration` (3 passed). P1 process-loss replay still produces one booking. P2 proves serviceability checked before write, field retention, consent and denial, fake-clock reminder once across workers/redrive, durable handoff across service restart, immediate single STOP acknowledgement, human and reminder suppression on sibling cases during an unconfirmed opt-out, and same-key/body opt-out retry. A fake TMS verifies demo page cursor recovery after HTTP 500, dedupe, cap, and no judge use of demo credentials/case IDs. |
+| Privacy | Synthetic address, phone, bearer, error-body and link canaries were absent from captured logs; the address went only into the consented TMS write, and neither it nor the captured link was in the customer projection. No LLM integration or model prompts exist in P2. |
+| P1 regression smoke | `P1_BROWSER_BIN=/usr/bin/chromium npm run smoke:p1` passed on the P2 tree: live reschedule, one committed event, and the opening/booked timeline rendered. |
+| P2 live sandbox smoke | `npm run smoke:p2` passed against local Express + Atlas test and a fresh disposable TMS tenant. Independent shipment GETs verified the four redacted summaries below. The smoke did not use or mutate the owner’s demo tenant or evaluator data. |
+
+| Run evidence (redacted) | Independent shipment GET |
+|---|---|
+| Address | `NDR`; all four corrected fields matched; `next_attempt: null`; one `ADDRESS_UPDATED`. The unserviceable pincode produced no queued write. |
+| Prepaid | `NDR`; `PREPAID_PENDING`; link present (not exposed); one `PAYMENT_LINK_SENT`. Payment was not confirmed. |
+| RTO | `RTO_CONFIRMED`; one `RTO_CONFIRMED`, after confirming the prior “not ordered” turn. Physical return was not verified. |
+| STOP | `NDR`; `opted_out: true`; one `CUSTOMER_OPTED_OUT`; zero later replies. Lost-response/retry behavior was tested against fake TMS, not induced in live sandbox. |
+
+**Gaps:** P2 remains local; Render still runs P1. The demo poller was tested with fake HTTP and real Atlas, not enabled for the live owner tenant. Live polling needs a dedicated `TMS_DEMO_API_KEY` and an explicit synthetic `TMS_DEMO_AWBS` cohort; keep one instance. Human-send suppression is tested at the internal service boundary; authenticated ops UI/routes are P3. Reminder delivery is in-app only. Language support is deterministic and conservative (no unrestricted natural-language parser or pilot accuracy claim); suppression falls back to shipment for missing/unrecognized phone and legacy cases. No production or model keys needed for these smoke scripts.
+
+## P2 negative-case demonstration — 2026-12-25, 00:04 IST
+
+Re-ran `npm run typecheck` and `npm run smoke:p2` against a new disposable tenant with explicit negative readback assertions. The synthetic unserviceable pincode prompted for a replacement; two independent shipment GETs before and after the rejection matched on address, with zero `ADDRESS_UPDATED` events before correction. STOP produced one local acknowledgement; `tomorrow morning` and a repeated STOP both returned empty `messages`. Independent shipment GET showed `opted_out: true`, one `CUSTOMER_OPTED_OUT` event, no next attempt, and zero `REATTEMPT_SCHEDULED` events.
+
+## P2 live demo polling — 2026-12-25, 00:09 IST
+
+`npm run typecheck && npm run smoke:p2:demo` passed. A new disposable tenant's real open feed advanced to page 2 and stored cursor 3. Of two explicitly allowed candidates, exactly one enrolled (cap 1) and the same case/opening/cursor persisted after a local app restart against Atlas test. Judge start with the demo key returned 403 and judge reply to the demo case returned 404. No TMS shipment writes, owner demo configuration changes, or identifiers in output.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
-- [ ] P2 — coverage and safety
+- [x] P2 — local code/tests and live disposable TMS readbacks verified; Render remains on P1
 - [ ] P3 — ops workflow and judge UX
 - [ ] P4 — eval, release and walkthrough
 

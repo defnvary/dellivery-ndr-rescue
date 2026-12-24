@@ -4,6 +4,11 @@ import { chatSchema, replySchema } from '@dellivery/shared/chat';
 const labels = {
   opened: 'Conversation opened', reattempt_queued: 'Reattempt requested', reattempt_unknown: 'Booking not yet confirmed',
   reattempt_rejected: 'Booking not accepted', reattempt_committed: 'Reattempt booked',
+  address_queued: 'Address correction requested', address_unknown: 'Address correction not yet confirmed', address_rejected: 'Address correction not accepted', address_committed: 'Address correction accepted',
+  prepaid_queued: 'Prepaid requested', prepaid_unknown: 'Prepaid request not yet confirmed', prepaid_rejected: 'Prepaid request not accepted', prepaid_committed: 'Prepaid request accepted',
+  rto_queued: 'Return requested', rto_unknown: 'Return request not yet confirmed', rto_rejected: 'Return request not accepted', rto_committed: 'Return request accepted',
+  opt_out_queued: 'Opt-out queued', opt_out_unknown: 'Opt-out pending in TMS', opt_out_rejected: 'Opt-out not accepted by TMS', opt_out_committed: 'Opt-out synced to TMS',
+  reminder_sent: 'Reminder sent', needs_ops: 'Handed off to the delivery desk', closed: 'Chat closed', stopped: 'Messages stopped locally', human_reply: 'Delivery desk replied',
 };
 
 /** @param {{ id: string }} props */
@@ -48,16 +53,16 @@ export function Chat({ id }) {
   }
 
   return <main>
-    <h1>Delivery reattempt</h1>
+    <h1>Delivery support</h1>
     <div aria-live="polite">
-      {view?.messages.map((message, index) => <p key={index}><strong>{message.role === 'agent' ? 'Delivery' : 'You'}:</strong> {message.text}</p>)}
+      {view?.messages.map((message, index) => <p key={index}><strong>{message.role === 'customer' ? 'You' : message.role === 'human' ? 'Delivery desk' : 'Delivery'}:</strong> {message.text}</p>)}
     </div>
     <form onSubmit={send}>
-      <label htmlFor="reply">Day and slot</label>{' '}
-      <input id="reply" value={text} onChange={event => setText(event.target.value)} maxLength={600} disabled={!view || busy || view.status !== 'awaiting_slot'} required />{' '}
-      <button type="submit" disabled={!view || busy || view.status !== 'awaiting_slot'}>Send</button>
+      <label htmlFor="reply">Your reply</label>{' '}
+      <textarea id="reply" value={text} onChange={event => setText(event.target.value)} maxLength={600} disabled={!view || busy || view.status === 'stopped'} required />{' '}
+      <button type="submit" disabled={!view || busy || view.status === 'stopped'}>Send</button>
     </form>
-    <p role="status">{feedback || (view?.status === 'pending' ? 'The booking is not confirmed yet.' : '')}</p>
+    <p role="status">{feedback || (view?.status === 'pending' ? 'The request is not confirmed yet.' : '')}</p>
     <button type="button" disabled={busy} onClick={() => { void refresh().then(() => setFeedback('')).catch(() => setFeedback('Couldn’t refresh the conversation.')); }}>Check status</button>
     {view && <section><h2>Shipment timeline</h2><ol>
       {view.timeline.map((entry, index) => <li key={index}>{labels[entry.kind]}{entry.booking ? ` — ${entry.booking.date}, ${entry.booking.slot} (IST)` : ''}</li>)}

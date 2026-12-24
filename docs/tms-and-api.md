@@ -43,7 +43,18 @@ Action successes below returned `200` with the common envelope `{awb, status, ne
 
 Still unknown: duplicate-AWB ordering; full enum/nullability, paging under concurrent updates, auth error payloads, hosted rate-window behavior, changed-body idempotency, and production delivery/payment semantics. One earlier prepaid readback returned `500` and succeeded on a bounded retry. Do not probe rate limits by hammering the hosted API. Lost responses and 429s belong in controlled tests.
 
-## P0 app endpoints (implemented)
+## P2 sandbox verification
+
+For new disposable shipments, independent `GET /v1/shipments/{awb}` produced these redacted effects after the app accepted the response. Counts below are smoke assertions, not extra fields in the API.
+
+| Flow | Observed readback |
+|---|---|
+| Address | Positive serviceability required; unserviceable input produced no write. All four corrected values matched the requested body; `status: NDR`, `next_attempt: null`; one `ADDRESS_UPDATED` entry. |
+| Prepaid | `status: NDR`, `payment_mode: PREPAID_PENDING`, non-null `payment_link`, one `PAYMENT_LINK_SENT` entry. Link value was not captured; payment not completed or confirmed. |
+| RTO | `status: RTO_CONFIRMED`, one `RTO_CONFIRMED` entry. This confirms acceptance of a return, not physical shipment arrival. |
+| STOP | `status: NDR`, `opted_out: true`, one `CUSTOMER_OPTED_OUT` entry. Immediate local STOP ack came before reconciliation and later inbound received zero messages. |
+
+## App health and static endpoints
 
 - `GET /healthz` → `200 {"status":"ok"}` (no DB call).
 - `GET /readyz` → `200 {"status":"ready"}` after Mongo initialization and a successful ping, otherwise `503 {"status":"not_ready"}`. Both endpoints are non-cacheable and do not expose dependency details.
@@ -62,13 +73,13 @@ Still unknown: duplicate-AWB ordering; full enum/nullability, paging under concu
 - `POST /api/eval/conversations/{id}/messages` with `{ "text": "…" }`: process one turn and await the command result if this turn authorizes TMS write. HTTP 200 `{ "messages": [{ "text": "…" }] }`; empty list is valid on suppressed conversations. Return only replies for this turn, no extra wrapper. Do not instantly enqueue and return an optimistic success. If synchronous work budget is exhausted, return a truthful localized pending reply, durable recoverable action state and timeline (don't fabricate success; make this path observable in tests). Record rate limiting, not raw key/text. Normal flake recovery must finish inside judge request time.
 - `ENABLE_EVAL_API=false` → routes 404. On deploy set exactly `true`. Random IDs are capabilities; validate shape/rate-limit/body limits, avoid logging URLs, never list these sessions in public ops, apply a documented retention policy. Store tenant credentials encrypted server-side (AES-256-GCM via Node crypto with random nonce, authenticated tenant context, secret from environment), use fingerprint for isolation. Never return TMS keys. Keep `GET /healthz` non-sensitive; `/readyz` reports dependency health generically.
 
-### P1 implementation boundary
+### Implementation boundary through P2
 
-- Supports only `CUSTOMER_NOT_REACHABLE`; other reasons return `422 reason_not_supported`. Uses the returned NDR row status, not the query filter, and checks shipment `status: NDR` and `opted_out: false` before a new opening. Repeated starts can return a saved case if the same authenticated AWB still returns that NDR as closed. No global or demo key.
-- Caps body size at 4 KiB, text at 600 characters, and TMS bearer at 1024 visible ASCII characters. GET reads and writes use short attempt deadlines; optional retry waits fit within the synchronous budget. An unconfirmed request can return pending; the worker will only replay the original body/key while its bounded recovery window allows. Permanent first-attempt rejections are distinct from ambiguous outcomes. Later or different messages do not supersede a pending command. P1 allows one booking per NDR; correction after terminal rejection, STOP and other reason flows are deferred.
+- Reason-specific starts cover `CUSTOMER_NOT_REACHABLE`, `FUTURE_DELIVERY_REQUESTED`, `ADDRESS_ISSUE`, `COD_NOT_READY`, and `CUSTOMER_REFUSED`; other reasons use a generic opening. Uses the returned AWB row status and checks `status: NDR` and `opted_out: false` before a new opening. Repeated starts reuse the saved case; suppressed or handed-off cases do not return an opening. The judge route never uses a global/demo key, and rejects the configured dedicated demo key and demo IDs.
+- Caps body size at 4 KiB, text at 600 characters, and TMS bearer at 1024 visible ASCII characters. GET reads and writes use short attempt deadlines; optional retry waits fit within the synchronous budget. An unconfirmed request can return pending; the worker will only replay the original body/key while its bounded recovery window allows. Permanent first-attempt rejections are distinct from ambiguous outcomes. Later or different messages do not supersede a pending command. P2 allows a confirmed new address command after a definitive address rejection, or a separately authorized reattempt after a committed address change. STOP atomically suppresses, creates a separate opt-out command, and only acknowledges once; no model is invoked.
 - A reattempt is committed only when the response parses as the same AWB with `REATTEMPT_SCHEDULED` and the exact requested date and slot; a malformed/mismatched success is ambiguous. The live disposable smoke verifies that confirmation and the app timeline agree with an independent shipment GET and a `REATTEMPT_SCHEDULED` TMS timeline entry. The fake-TMS crash test covers commit-then-drop; it does not claim the live sandbox fault was observed.
 
 ## First-party routes (not judge contracts)
 
-- **Implemented in P1:** `GET /api/chat/:id` returns a safe transcript, projected shipment timeline and status (`awaiting_slot`, `pending`, `rejected`, `booked`). `POST /api/chat/:id/messages` uses the same turn handler as judge replies. Both are keyless capability routes gated by `ENABLE_EVAL_API`; no AWB, credentials, upstream error bodies, or internal command IDs are exposed. A customer opens `/#chat=<conversation_id>`; treat the link as a secret.
+- `GET /api/chat/:id` returns a safe transcript, projected shipment timeline and status (`awaiting_slot`, `pending`, `rejected`, `booked`, `resolved`, `stopped`, `needs_ops`, `closed`). `POST /api/chat/:id/messages` uses the same turn handler as judge replies. Both are keyless capability routes gated by `ENABLE_EVAL_API`; no AWB, credentials, upstream error bodies, or internal command IDs are exposed. A customer opens `/#chat=<conversation_id>`; treat the link as a secret.
 - `POST /api/ops/login`, `POST /api/ops/logout`, `GET /api/ops/conversations` with paginated filters, `GET /api/ops/conversations/:id`, `GET /api/ops/metrics`, `POST /api/ops/conversations/:id/{takeover,release,messages}`. Authenticated, workspace-scoped sessions; origin checks on cookie mutations. State-mutating ops requests enforce version checks; refresh on conflict.

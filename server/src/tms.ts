@@ -22,7 +22,8 @@ export function parseRetryAfter(value: string | null, now = Date.now()) {
   return Number.isFinite(target) ? Math.max(now, target) : null;
 }
 
-export type TmsOptions = { key?: string; body?: object; idempotencyKey?: string; timeoutMs?: number };
+export class TmsDispatchCanceled extends Error {}
+export type TmsOptions = { key?: string; body?: object; idempotencyKey?: string; timeoutMs?: number; beforeSend?: () => Promise<boolean> };
 
 /** Production always uses the fixed sandbox origin. Overrides are for deterministic tests only. */
 export function createTmsTransport(fetcher = fetch, origin = sandbox) {
@@ -108,6 +109,7 @@ export function createTmsLane(windows: Collection<Window>, transport = createTms
         throw new TmsError(429, Math.max(permit?.blockedUntil?.getTime() ?? 0, nextWindow));
       }
       try {
+        if (options.beforeSend && !(await options.beforeSend())) throw new TmsDispatchCanceled();
         return await transport(path, options);
       } catch (error) {
         if (error instanceof TmsError && error.retryAt !== null) {

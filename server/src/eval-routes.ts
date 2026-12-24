@@ -3,7 +3,7 @@ import type { Response, RequestHandler } from 'express';
 import { z } from 'zod';
 import { awbSchema, keySchema } from './eval-tms.ts';
 import { EvalError, type createEvalService } from './eval-service.ts';
-import { pending } from './reschedule.ts';
+import { isStop } from './policy.ts';
 import { TmsError } from './tms.ts';
 
 const startBody = z.strictObject({ awb: awbSchema, tms_api_key: keySchema });
@@ -49,13 +49,10 @@ export function evalRoutes(service: ReturnType<typeof createEvalService>, ready:
     if (!ingress(req.ip ?? 'unknown')) { res.status(429).json({ error: 'rate_limited' }); return; }
     next();
   };
-  function bounded(work: () => Promise<unknown>, res: Response, turn = false) {
-    // A late result may be durable even when its request timed out; never return optimistic success.
+  function bounded(work: () => Promise<unknown>, res: Response) {
+    // A hard transport deadline is not an agent message; the service reports pending within its soft budget.
     const timer = setTimeout(() => {
-      if (!res.headersSent) {
-        if (turn) res.json({ messages: [{ text: pending }] });
-        else res.status(503).json({ error: 'request_budget_exhausted' });
-      }
+      if (!res.headersSent) res.status(503).json({ error: 'request_budget_exhausted' });
     }, 10_000);
     return work().then(result => { if (!res.headersSent) res.json(result); })
       .catch(error => { if (!res.headersSent) sendError(res, error); }).finally(() => clearTimeout(timer));
@@ -66,18 +63,18 @@ export function evalRoutes(service: ReturnType<typeof createEvalService>, ready:
     if (!data.success) { res.status(400).json({ error: 'invalid_request' }); return; }
     await bounded(() => service.start(data.data.awb, data.data.tms_api_key), res);
   });
-  const readId = (id: unknown, res: Response) => {
+  const readId = (id: unknown, res: Response, stop = false) => {
     const parsed = idSchema.safeParse(id);
     if (!parsed.success) { res.status(404).json({ error: 'conversation_not_found' }); return; }
-    if (!capability(parsed.data)) { res.status(429).json({ error: 'rate_limited' }); return; }
+    if (!stop && !capability(parsed.data)) { res.status(429).json({ error: 'rate_limited' }); return; }
     return parsed.data;
   };
   router.post(['/eval/conversations/:id/messages', '/chat/:id/messages'], gate, bodyParser, async (req, res) => {
-    const id = readId(req.params.id, res);
-    if (!id) return;
     const data = turnBody.safeParse(req.body);
     if (!data.success) { res.status(400).json({ error: 'invalid_request' }); return; }
-    await bounded(() => service.turn(id, data.data.text), res, true);
+    const id = readId(req.params.id, res, isStop(data.data.text));
+    if (!id) return;
+    await bounded(() => service.turn(id, data.data.text, req.path.startsWith('/eval/') ? 'eval' : 'chat'), res);
   });
   router.get('/chat/:id', gate, async (req, res) => {
     const id = readId(req.params.id, res);

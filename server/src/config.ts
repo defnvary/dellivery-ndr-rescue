@@ -20,6 +20,11 @@ const config = z.object({
   TENANT_KEY_ENCRYPTION_KEY: z.string().optional(),
   FINGERPRINT_SECRET: z.string().optional(),
   EVAL_RETENTION_DAYS: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(30)).prefault('7'),
+  TMS_DEMO_API_KEY: z.string().regex(/^[\x21-\x7e]{1,1024}$/).optional(),
+  TMS_DEMO_AWBS: z.string().max(12_000).default('').transform(value => [...new Set(value.split(',').map(item => item.trim()).filter(Boolean))])
+    .pipe(z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(100)),
+  DEMO_ENROLLMENT_LIMIT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(50)).prefault('10'),
+  TMS_POLL_INTERVAL_SECONDS: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(15).max(600)).prefault('60'),
 }).superRefine((settings, ctx) => {
   if (settings.ENABLE_EVAL_API) {
     for (const field of ['TENANT_KEY_ENCRYPTION_KEY', 'FINGERPRINT_SECRET'] as const) {
@@ -32,6 +37,9 @@ const config = z.object({
     if (settings.TENANT_KEY_ENCRYPTION_KEY && settings.TENANT_KEY_ENCRYPTION_KEY === settings.FINGERPRINT_SECRET) {
       ctx.addIssue({ code: 'custom', path: ['FINGERPRINT_SECRET'], message: 'Must differ from encryption key' });
     }
+  }
+  if (settings.TMS_DEMO_AWBS.length && (!settings.ENABLE_EVAL_API || !settings.TMS_DEMO_API_KEY)) {
+    ctx.addIssue({ code: 'custom', path: ['TMS_DEMO_AWBS'], message: 'Demo enrollment requires an enabled API and a dedicated key' });
   }
   const expected = databaseNames[settings.NODE_ENV];
   if (settings.MONGODB_DB !== undefined && settings.MONGODB_DB !== expected) {

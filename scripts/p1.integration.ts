@@ -8,7 +8,7 @@ import test from 'node:test';
 import { MongoClient } from 'mongodb';
 import { loadConfig } from '../server/src/config.ts';
 import { evaluatorSecrets } from '../server/src/eval-secrets.ts';
-import { evalConversations } from '../server/src/eval-service.ts';
+import { evalConversations, suppressionGuards } from '../server/src/eval-service.ts';
 import { istDay } from '../server/src/reschedule.ts';
 import { tmsWindows } from '../server/src/tms.ts';
 
@@ -171,6 +171,7 @@ test('judge reschedule: concurrent turns, dropped response and process death rep
     await new Promise<void>(done => fake.close(() => done()));
     await Promise.allSettled([
       cases.deleteMany({ space: secrets.space }),
+      suppressionGuards(db).deleteOne({ _id: secrets.scope(`${scope}:awb:${awb}`) }),
       tmsWindows(db).deleteMany({ _id: { $in: [scope, secrets.scope(secondKey), secrets.scope('bad-key')] } }),
     ]);
     await observer.close();
