@@ -1,18 +1,24 @@
 # Dellivery NDR Rescue
 
-**Status:** P0 skeleton runs locally and the disposable TMS contract probe is complete. No public deployment or judge login exists. Chat, the agent, and ops workflows are not implemented yet.
+**Status:** P0 app skeleton builds and the disposable TMS contract probe is complete. Live Atlas checks and public deployment are pending credentials and hosting approval. Chat, the agent, and ops workflows are not implemented yet.
+
+## Configure Atlas
+
+Use Node **24.18.0** and npm 11. The app uses the official MongoDB driver (`8.0.0`) and connects only to Atlas SRV endpoints. The Docker image contains the React build and Express app, not MongoDB.
+
+The databases may share one Atlas cluster. Dev and test can reuse a non-production Atlas user with `readWrite` limited to those two databases. Production must use a separate user with `readWrite` only on `dellivery_ndr_prod`. In Atlas Network Access, allow the developer/test runner's outbound IP and the production host's outbound network as applicable.
+
+| Environment | Database selected by the app | Where the scoped Atlas SRV URI goes |
+|---|---|---|
+| Development | `dellivery_ndr_dev` (`NODE_ENV=development`) | `MONGODB_URI` in ignored `.env` |
+| Test | `dellivery_ndr_test` (`NODE_ENV=test` in the integration harness) | `MONGODB_TEST_URI` in ignored `.env.test` or the test process environment |
+| Production | `dellivery_ndr_prod` (`NODE_ENV=production`) | `MONGODB_URI` in the host's runtime secret store |
+
+Use the `mongodb+srv://` connection string from Atlas. Leave out the database name from the URI to use the same non-production URI for dev and test, or use the matching database name in each URI. `MONGODB_DB` is optional and may only confirm the name selected for that environment.
 
 ## Run locally
 
-Use Node **24.18.0** and npm 11. `mongodb` is the latest stable official npm driver at scaffold time (`8.0.0`); local/CI MongoDB uses the `mongo:latest` server image (verified as `9.0.9`). Use Atlas or a private local MongoDB replica set. For a fresh local set:
-
-```sh
-docker run -d --name ndr-local-db -p 127.0.0.1:27017:27017 mongo:latest --replSet rs0 --bind_ip_all
-# Once mongosh can connect:
-docker exec ndr-local-db mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
-```
-
-Copy `.env.example` to ignored `.env` and set `MONGODB_URI=mongodb://127.0.0.1:27017/?directConnection=true` for that local replica set, or use a private Atlas URI. Then run:
+In ignored `.env`, set `NODE_ENV=development` and the **development** `MONGODB_URI`. Then run:
 
 ```sh
 npm ci
@@ -30,17 +36,17 @@ Vite reloads UI changes; restart `npm run dev` after changing server code or con
 npm run typecheck
 npm test
 npm run build
-bash scripts/smoke-docker.sh  # clean image build, isolated Mongo integration, outage/recovery and restart
+bash scripts/smoke-docker.sh  # clean app-only image build; no Atlas credentials needed
 npm run smoke:tms             # live; creates a disposable sandbox tenant, then reads
 npm run smoke:tms -- --actions # also creates fresh NDRs and writes in that throwaway tenant only
 ```
 
-Use `npm run test:integration` separately with `MONGODB_TEST_URI` pointing to a **disposable loopback replica set**. Hosted CI runs the local checks and Docker smoke; it does not contact the TMS or use private fixtures. `PILOT_DATA_DIR=/path/to/private/extract npm run eval:pilot` validates and counts the 300 conversation fixtures without invoking an agent, contacting the TMS or logging row values. Keep the [pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip) outside Git or under ignored `data/pilot/`.
+Run `npm run test:integration` from an allowlisted network with `MONGODB_TEST_URI` configured. It checks the startup index and persistence across two Atlas connections in `dellivery_ndr_test`; it never falls back to the dev URI or drops the database. Default CI runs only the credential-free checks and app-image smoke. It does not contact Atlas or TMS or use private fixtures. `PILOT_DATA_DIR=/path/to/private/extract npm run eval:pilot` validates and counts the 300 conversation fixtures without invoking an agent, contacting the TMS or logging row values. Keep the [pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip) outside Git or under ignored `data/pilot/`.
 
 ## Deploy the skeleton (owner approval required)
 
 1. Owner: approve an always-on Docker web service and its cost. Use the root `Dockerfile`, one instance, platform-provided `PORT` (or `3000`), and `/readyz` as the health check. Terminate HTTPS at the host; use the host-provided HTTPS URL.
-2. Owner: provision MongoDB Atlas, create a database user with `readWrite` on a dedicated database (e.g. `dellivery_ndr`), and allow the host's outbound network in Atlas. Configure `MONGODB_URI` in the host secret store, `MONGODB_DB` to match the role, and `NODE_ENV=production`. Do not paste the URI in chat, Git, or build arguments. P0 needs no TMS or model credential on the host.
+2. Owner: allow the host's outbound network in Atlas. Configure the production-scoped `MONGODB_URI` in the host secret store and set `NODE_ENV=production`; the app selects `dellivery_ndr_prod`. Do not paste the URI in chat, Git, or build arguments. P0 needs no TMS or model credential on the host.
 3. Verify public HTTPS for `/`, `/healthz`, and `/readyz`. Check that the `app_metadata` document for `service: "ndr-rescue"` keeps the same `_id` and `initializedAt` across a host restart and that readiness recovers. Do not expose Mongo directly or publish the metadata document. This step is still pending.
 
 ## Specs and evidence

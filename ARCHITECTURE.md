@@ -4,9 +4,9 @@
 
 - `web/` is a React/Vite landing page. Browser requests are relative; Vite proxies health/API in development and Express serves the built assets in production. There is no chat or ops UI yet.
 - `server/` runs erasable TypeScript directly on Node 24. Express exposes liveness independent of storage and readiness backed by Mongo. Zod checks server configuration; `shared/` exports the readiness schema consumed by the browser.
-- One official Mongo driver client per process. Startup creates `app_metadata.unique_service` and upserts one `ndr-rescue` record with a stable `_id`, `initializedAt`, and `schemaVersion`. The majority-acknowledged record is a persistence check, not a record of any shipment. Initialization failure stops the process; runtime ping failure returns 503 and can recover. Shutdown closes HTTP and the driver.
+- One official Mongo driver client per process, using Atlas SRV. `NODE_ENV` selects `dellivery_ndr_dev`, `dellivery_ndr_test`, or `dellivery_ndr_prod`. Dev and test may share a credential scoped to those two databases; production uses a separate scoped user. Startup creates `app_metadata.unique_service` and upserts one `ndr-rescue` record with a stable `_id`, `initializedAt`, and `schemaVersion`. The majority-acknowledged record is a persistence check, not a record of any shipment. Initialization failure stops the process; runtime ping failure returns 503 and can recover. Shutdown closes HTTP and the driver.
 - `scripts/tms-probe.ts` is offline from the web service: it calls the live sandbox through `server/src/tms.ts`, creates a new disposable tenant, and logs redacted shapes only. The probe's serial rolling request cap is not the future app's durable scheduler, and the probe does not supply a demo tenant to the server.
-- A multi-stage Docker build ships the SPA and server together, with no local `.env` in the build context. The Docker smoke tests real Mongo startup, outage recovery and app restart. Public HTTPS and Atlas have not been verified.
+- A multi-stage Docker build ships only the SPA and app server, with no local `.env` in the build context and no MongoDB container. The credential-free Docker smoke checks the image assets and startup configuration guard. Live integration uses the dedicated Atlas test database; public HTTPS and Atlas have not been verified.
 
 ## Planned for P1 and later
 
@@ -27,7 +27,7 @@ flowchart LR
   API --> DB
 ```
 
-Sources of truth: TMS for shipment state and accepted mutations; Mongo for dialogue state, commands, suppression and locally observed timeline. Do not call TMS inside a Mongo transaction. Transactionally claim or stage in DB → perform network I/O → transactionally finalize committed action/version/audit. If a process dies between network commit and DB finalization, same-key replay bridges the gap. Keep Mongo replica set in integration tests to exercise transaction/CAS semantics. A timeline is local observed history, not a substitute for TMS readback.
+Sources of truth: TMS for shipment state and accepted mutations; Mongo for dialogue state, commands, suppression and locally observed timeline. Do not call TMS inside a Mongo transaction. Transactionally claim or stage in DB → perform network I/O → transactionally finalize committed action/version/audit. If a process dies between network commit and DB finalization, same-key replay bridges the gap. Use the dedicated Atlas test database for future integration tests of transaction/CAS semantics. A timeline is local observed history, not a substitute for TMS readback.
 
 ## Data model and indexes
 

@@ -19,7 +19,7 @@
     "start": "node --env-file-if-exists=.env server/src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:integration": "node --test scripts/mongo.integration.ts",
+    "test:integration": "node --env-file-if-exists=.env.test --test scripts/mongo.integration.ts",
     "eval:pilot": "node --env-file-if-exists=.env scripts/pilot.ts",
     "smoke:tms": "node scripts/tms-probe.ts"
   },

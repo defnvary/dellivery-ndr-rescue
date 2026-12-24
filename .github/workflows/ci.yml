@@ -16,4 +16,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: bash scripts/smoke-docker.sh
+      - name: Smoke-test the app image without Atlas secrets
+        run: bash scripts/smoke-docker.sh

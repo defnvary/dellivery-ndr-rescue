@@ -4,13 +4,26 @@ import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createTmsClient } from './tms.ts';
 
-const dbUri = 'mongodb://localhost:27017';
+const dbUri = 'mongodb+srv://example.mongodb.net';
 
 describe('server config', () => {
-  it('defaults to the local port and validates the Mongo URI', () => {
-    expect(loadConfig({ MONGODB_URI: dbUri })).toMatchObject({ PORT: 3000, MONGODB_DB: 'dellivery_ndr' });
-    expect(() => loadConfig({ MONGODB_URI: 'sensitive-url', PORT: '0' })).toThrow(/^Invalid server config: PORT, MONGODB_URI$/);
-    expect(() => loadConfig({ MONGODB_URI: dbUri, MONGODB_DB: 'bad.name' })).toThrow('MONGODB_DB');
+  it.each([
+    [undefined, 'dellivery_ndr_dev'],
+    ['development', 'dellivery_ndr_dev'],
+    ['test', 'dellivery_ndr_test'],
+    ['production', 'dellivery_ndr_prod'],
+  ])('selects the database for %s', (NODE_ENV, MONGODB_DB) => {
+    expect(loadConfig({ NODE_ENV, MONGODB_URI: dbUri })).toMatchObject({ PORT: 3000, MONGODB_DB });
+    expect(loadConfig({ NODE_ENV, MONGODB_URI: `${dbUri}/${MONGODB_DB}?retryWrites=true`, MONGODB_DB }).MONGODB_DB).toBe(MONGODB_DB);
+  });
+
+  it('rejects cross-environment database overrides and URI paths', () => {
+    expect(() => loadConfig({ MONGODB_URI: dbUri, MONGODB_DB: 'dellivery_ndr_prod' })).toThrow(/^Invalid server config: MONGODB_DB$/);
+    expect(() => loadConfig({ NODE_ENV: 'test', MONGODB_URI: `${dbUri}/dellivery_ndr_prod` })).toThrow(/^Invalid server config: MONGODB_URI$/);
+  });
+
+  it.each(['mongodb://localhost:27017', 'mongodb+srv://synthetic-password@mongodb.net.invalid', 'sensitive-url'])('rejects non-Atlas URI without including the value', MONGODB_URI => {
+    expect(() => loadConfig({ MONGODB_URI, PORT: '0' })).toThrow(/^Invalid server config: PORT, MONGODB_URI$/);
   });
 });
 

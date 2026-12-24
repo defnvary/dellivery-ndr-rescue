@@ -17,9 +17,23 @@ GPT 6.2 Sol scaffolded and tested the workspaces. No entrant review, repo public
 
 **P0 exit gate:** clean Docker/production build and live sandbox NDR by AWB **verified**. Public HTTPS readiness and restart persistence on hosted Atlas are **pending**, not inferred from local results. Owner to approve/provision a single always-on Docker service, configure the Atlas project/database role and outbound network allowlist, and set `MONGODB_URI` in the host secret store, `MONGODB_DB`, and `NODE_ENV=production`; use platform `PORT` and `/readyz`. Then verify HTTPS, readiness, and marker persistence in the deployed instance before marking P0 complete. No TMS or model credentials are needed on the host for P0.
 
+## Atlas-only update — 2026-12-24, 17:30 IST
+
+GPT 6.2 Sol updated `server/src/config.ts`, tests, `.env.example`, `package.json`, Docker smoke/CI, and setup docs. `NODE_ENV` now selects `dellivery_ndr_dev`, `dellivery_ndr_test`, or `dellivery_ndr_prod`; non-Atlas URIs and conflicting database names are rejected. Integration uses only `MONGODB_TEST_URI` and does not drop the test database. `Dockerfile` packages the React/Express app only; no MongoDB container is started by the current scripts or CI. The earlier local Mongo evidence above is historical, not an Atlas result.
+
+`npm ci`, typecheck, 11 tests, Vite build, and the credential-free production image smoke passed. `npm run test:integration` correctly refused to run without the Atlas test URI; Atlas integration and deployed readiness remain unverified. Next: configure three database-scoped Atlas users and allow the relevant networks as described in `README.md`. No entrant review, hosted CI run, or deployment in this update.
+
+## Atlas development verification — 2026-12-24, 17:37 IST
+
+The entrant configured the ignored `.env` for development. GPT 6.2 Sol ran a local Express process against Atlas `dellivery_ndr_dev`: `/healthz` and `/readyz` returned 200, the `unique_service` startup index existed, and the startup marker retained its `_id` and `initializedAt` across a process restart. No connection string or database identifiers from the marker were printed. The dedicated test URI was not configured, so `dellivery_ndr_test` integration and hosted production HTTPS/readiness/restart checks remain pending.
+
+## Atlas test verification — 2026-12-24, 17:39 IST
+
+At the entrant's direction, the ignored `.env.test` reuses the non-production Atlas URI while the test harness selects `dellivery_ndr_test`. `npm run test:integration` passed (1 test): the Atlas test database initialized its startup index and preserved the marker across reconnect. The credential was not printed or committed. Hosted HTTPS readiness and persistence are the remaining P0 gate.
+
 ## Milestones
 
-- [ ] P0 — local skeleton and live TMS contract checks done; hosted readiness and persistence pending
+- [ ] P0 — skeleton, live TMS contracts, and Atlas dev/test verified; hosted readiness/persistence pending
 - [ ] P1 — thin complete vertical slice
 - [ ] P2 — coverage and safety
 - [ ] P3 — ops workflow and judge UX
