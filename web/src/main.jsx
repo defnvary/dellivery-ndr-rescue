@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readinessSchema } from '@dellivery/shared';
+import { Chat } from './chat.jsx';
 import './style.css';
 
 function App() {
@@ -26,9 +27,9 @@ function App() {
   }, []);
   return (
     <main>
-      <p className="eyebrow">Sandbox · Infrastructure preview</p>
+      <p className="eyebrow">Sandbox · Delivery reattempt</p>
       <h1>Dellivery NDR Rescue</h1>
-      <p>Customer chat, shipment actions, and the operator queue are not available in this build.</p>
+      <p>Open a conversation with the private chat link for your shipment.</p>
       <p className="status" role="status">{status}</p>
     </main>
   );
@@ -36,4 +37,5 @@ function App() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
-createRoot(root).render(<StrictMode><App /></StrictMode>);
+const chatId = /^#chat=([A-Za-z0-9_-]{43})$/.exec(window.location.hash)?.[1];
+createRoot(root).render(<StrictMode>{chatId ? <Chat id={chatId} /> : <App />}</StrictMode>);

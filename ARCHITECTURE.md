@@ -2,15 +2,23 @@
 
 ## Shipped at P0
 
-- `web/` is a React/Vite landing page. Browser requests are relative; Vite proxies health/API in development and Express serves the built assets in production. There is no chat or ops UI yet.
+- P0 shipped the React/Vite landing page. Browser requests are relative; Vite proxies health/API in development and Express serves the built assets in production.
 - `server/` runs erasable TypeScript directly on Node 24. Express exposes liveness independent of storage and readiness backed by Mongo. Zod checks server configuration; `shared/` exports the readiness schema consumed by the browser.
 - One official Mongo driver client per process, using Atlas SRV. `NODE_ENV` selects `dellivery_ndr_dev`, `dellivery_ndr_test`, or `dellivery_ndr_prod`. Dev and test may share a credential scoped to those two databases; production uses a separate scoped user. Startup creates `app_metadata.unique_service` and upserts one `ndr-rescue` record with a stable `_id`, `initializedAt`, and `schemaVersion`. The majority-acknowledged record is a persistence check, not a record of any shipment. Initialization failure stops the process; runtime ping failure returns 503 and can recover. Shutdown closes HTTP and the driver.
 - `scripts/tms-probe.ts` is offline from the web service: it calls the live sandbox through `server/src/tms.ts`, creates a new disposable tenant, and logs redacted shapes only. The probe's serial rolling request cap is not the future app's durable scheduler, and the probe does not supply a demo tenant to the server.
 - A multi-stage Docker build ships only the SPA and app server, with no local `.env` in the build context and no MongoDB container. The credential-free Docker smoke checks the image assets and startup configuration guard. Live integration passed against the dedicated Atlas test database. Public Render HTTPS readiness passed, and the entrant verified production Atlas startup marker persistence across a Render restart.
 
-## Planned for P1 and later
+## Implemented for P1 (not yet on Render)
 
-The following diagram, collections, concurrency design, and metric definitions describe the target application, not functionality available in P0.
+1. `eval-routes.ts` validates/rate-limits capability routes and exposes the exact judge contracts only when enabled. `eval-tms.ts` reads the caller's AWB, checks returned row status, and validates shipment eligibility. HMAC scopes the credential; AES-GCM binds it to the scope and conversation ID. Neither raw TMS bodies nor raw customer text are stored.
+2. `reschedule.ts` accepts a small English grammar with an explicit day and slot, resolves dates in IST, and rejects Sunday or dates outside today through +3. The browser uses a fragment link to read the opening, post a reply, and view a projected timeline without handling the bearer.
+3. `eval-service.ts` embeds one command, a bounded transcript, and the timeline in a Mongo `eval_conversations` document. Unique scope/case hash deduplicates starts; conditional majority writes stage the immutable body and key, fence competing dispatchers with a lease, and atomically commit the state, confirmation, and timeline event. TMS I/O runs outside Mongo. Recovery reuses the same key/body after timeouts and process restarts; unresolved commands park without success or a superseding booking.
+4. `tms.ts` reserves each outbound start in Mongo before transmission, with a rolling per-key cap of 28/min and a persisted Retry-After block. Local concurrency reserves capacity for writes; there is no background feed polling. The runtime runs one non-overlapping recovery timer. Keep the service single-instance and secrets stable; key rotation/recovery of credentials under an old key is not implemented.
+5. Eval views expire after seven days by default. The recovery loop scrubs expired credentials, AWBs, commands, transcript and timeline; an opaque tombstone keeps the case uniqueness constraint. Commands automatically retry for at most 30 minutes and five claims, then need operator investigation (no ops UI in P1).
+
+## Target beyond P1
+
+The following diagram, separate collections, concurrency design, and metric definitions describe the target application. They are not the data model shipped by P1.
 
 ```mermaid
 flowchart LR

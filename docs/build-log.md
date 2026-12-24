@@ -39,10 +39,24 @@ The entrant supplied the Render URL. External HTTPS GET checks against `https://
 
 The entrant restarted the Render service and confirmed the `ndr-rescue` marker in `dellivery_ndr_prod.app_metadata` had the same `_id` and `initializedAt` before and after the restart. No raw values were shared. An independent HTTPS recheck returned `200 {"status":"ready"}` after the restart. The host's no-sleep plan was not independently checked.
 
+## P1 — 2026-12-24, 23:01–23:15 IST
+
+Committed the P0 verification docs locally as `243ee21` before starting P1. GPT 6.2 Sol implemented the reschedule slice; no model runs in the application. No P1 deployment, publishing, or entrant P1 review was performed.
+
+| Scope / paths | Evidence |
+|---|---|
+| `server/src/eval-routes.ts`, `eval-tms.ts`, `eval-secrets.ts`, `reschedule.ts`, `web/src/chat.jsx`, `shared/src/chat.ts` | Added exact judge POSTs and minimal capability chat gated by `ENABLE_EVAL_API`. Unit coverage includes IST rollover, day window/Sundays, ambiguous/negative input, credential isolation, flags, and Retry-After parsing. `npm ci`, `npm run typecheck`, `npm test` (26 passed), `npm run build`, and app-only `bash scripts/smoke-docker.sh` passed. |
+| `server/src/eval-service.ts`, `runtime.ts`, `tms.ts`, `scripts/p1.integration.ts`, `scripts/p1-test-server.ts` | `npm run test:integration` (2 passed) used `dellivery_ndr_test`. Concurrent starts returned one conversation. A fake HTTP TMS saw the majority-persisted command, made one booking, dropped its TCP reply, and the first Express process was killed before finalization. A concurrent caller received pending, not success. The restarted process replayed exactly the same header/body; **two HTTP attempts, one logical booking, one committed timeline event**. The Atlas request window retained the outbound starts across restart. |
+| `scripts/p1-smoke.ts`, `docs/tms-and-api.md` | `P1_BROWSER_BIN=/usr/bin/chromium npm run smoke:p1` passed on loopback against real Atlas test and a fresh disposable TMS tenant. Both judge routes returned 200, the synthetic booking for 2026-12-25 morning IST was confirmed, and an independent shipment GET returned `REATTEMPT_SCHEDULED`, the exact `next_attempt`, and one schedule event. Chromium rendered the opening and the booked timeline. No privileged credentials, customer values, AWBs or chat capabilities were recorded. |
+
+**Verified:** live sandbox accepted the P1 command and independent readback matched; controlled fake replay survived process loss. **Changed:** P1 uses a single atomic Mongo aggregate for conversation/command/events, rather than separate collections with transactions. **Still unknown:** live upstream replay lifetime and the deployed P1 route behavior. Keep one app instance and stable evaluator secrets; bounded retries park ambiguity, and P2 flows/ops are intentionally absent.
+
+**P1 deployed gate pending:** Render still runs P0. Owner to deploy P1, set `ENABLE_EVAL_API=true` and independent stable base64 `TENANT_KEY_ENCRYPTION_KEY` / `FINGERPRINT_SECRET` in Render, and run `P1_SMOKE_URL=https://<approved-host> npm run smoke:p1` for the deployed judge routes and independent TMS readback. No TMS or model key needs to be configured on the host.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
-- [ ] P1 — thin complete vertical slice
+- [ ] P1 — code, crash test, and live disposable TMS smoke passed locally; deployed smoke pending
 - [ ] P2 — coverage and safety
 - [ ] P3 — ops workflow and judge UX
 - [ ] P4 — eval, release and walkthrough

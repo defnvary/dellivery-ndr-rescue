@@ -2,7 +2,7 @@ import express from 'express';
 import { join } from 'node:path';
 import type { Readiness } from '@dellivery/shared';
 
-export function createApp({ ready, assets }: { ready: () => Promise<boolean>; assets?: string }) {
+export function createApp({ ready, assets, api }: { ready: () => Promise<boolean>; assets?: string; api?: express.Router }) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/healthz', (_req, res) => {
@@ -13,11 +13,12 @@ export function createApp({ ready, assets }: { ready: () => Promise<boolean>; as
     const body: Readiness = { status: available ? 'ready' : 'not_ready' };
     res.set('Cache-Control', 'no-store').status(available ? 200 : 503).json(body);
   });
-  app.use('/api', (_req, res) => { res.status(404).json({ error: 'not_found' }); });
+  if (api) app.use('/api', api);
+  app.use('/api', (_req, res) => { res.set('Cache-Control', 'no-store').status(404).json({ error: 'not_found' }); });
   if (assets) {
     app.use('/assets', express.static(join(assets, 'assets'), { immutable: true, maxAge: '1y', index: false }));
     app.get('/', (_req, res, next) => {
-      res.set('Cache-Control', 'no-cache').sendFile(join(assets, 'index.html'), error => {
+      res.set({ 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer' }).sendFile(join(assets, 'index.html'), error => {
         if (error) next(error);
       });
     });

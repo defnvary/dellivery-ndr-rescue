@@ -16,7 +16,23 @@ const config = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   MONGODB_URI: atlasUri,
   MONGODB_DB: z.string().optional(),
+  ENABLE_EVAL_API: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
+  TENANT_KEY_ENCRYPTION_KEY: z.string().optional(),
+  FINGERPRINT_SECRET: z.string().optional(),
+  EVAL_RETENTION_DAYS: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(30)).prefault('7'),
 }).superRefine((settings, ctx) => {
+  if (settings.ENABLE_EVAL_API) {
+    for (const field of ['TENANT_KEY_ENCRYPTION_KEY', 'FINGERPRINT_SECRET'] as const) {
+      const value = settings[field];
+      const bytes = Buffer.from(value ?? '', 'base64');
+      if (bytes.length !== 32 || bytes.toString('base64') !== value) {
+        ctx.addIssue({ code: 'custom', path: [field], message: 'Expected 32 random bytes in base64' });
+      }
+    }
+    if (settings.TENANT_KEY_ENCRYPTION_KEY && settings.TENANT_KEY_ENCRYPTION_KEY === settings.FINGERPRINT_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['FINGERPRINT_SECRET'], message: 'Must differ from encryption key' });
+    }
+  }
   const expected = databaseNames[settings.NODE_ENV];
   if (settings.MONGODB_DB !== undefined && settings.MONGODB_DB !== expected) {
     ctx.addIssue({ code: 'custom', path: ['MONGODB_DB'], message: 'Database must match NODE_ENV' });

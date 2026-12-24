@@ -47,7 +47,7 @@ Still unknown: duplicate-AWB ordering; full enum/nullability, paging under concu
 
 - `GET /healthz` → `200 {"status":"ok"}` (no DB call).
 - `GET /readyz` → `200 {"status":"ready"}` after Mongo initialization and a successful ping, otherwise `503 {"status":"not_ready"}`. Both endpoints are non-cacheable and do not expose dependency details.
-- `GET /` serves the React build. Eval, chat and ops APIs are not registered and return `404` under `/api`.
+- `GET /` serves the React build. Ops routes are not implemented. Eval and capability chat routes are registered only when `ENABLE_EVAL_API=true`.
 
 ## Reliability contract
 
@@ -62,7 +62,13 @@ Still unknown: duplicate-AWB ordering; full enum/nullability, paging under concu
 - `POST /api/eval/conversations/{id}/messages` with `{ "text": "…" }`: process one turn and await the command result if this turn authorizes TMS write. HTTP 200 `{ "messages": [{ "text": "…" }] }`; empty list is valid on suppressed conversations. Return only replies for this turn, no extra wrapper. Do not instantly enqueue and return an optimistic success. If synchronous work budget is exhausted, return a truthful localized pending reply, durable recoverable action state and timeline (don't fabricate success; make this path observable in tests). Record rate limiting, not raw key/text. Normal flake recovery must finish inside judge request time.
 - `ENABLE_EVAL_API=false` → routes 404. On deploy set exactly `true`. Random IDs are capabilities; validate shape/rate-limit/body limits, avoid logging URLs, never list these sessions in public ops, apply a documented retention policy. Store tenant credentials encrypted server-side (AES-256-GCM via Node crypto with random nonce, authenticated tenant context, secret from environment), use fingerprint for isolation. Never return TMS keys. Keep `GET /healthz` non-sensitive; `/readyz` reports dependency health generically.
 
-## Proposed first-party routes (not judge contracts)
+### P1 implementation boundary
 
-- `GET /api/chat/:id`, `POST /api/chat/:id/messages` (signed or random customer capability, never AWB as auth). Return transcript scoped to that conversation. Optional client message ID for safe transport replay; judge route has no required ID, so dedupe business effects by proposal/state rather than message text forever.
+- Supports only `CUSTOMER_NOT_REACHABLE`; other reasons return `422 reason_not_supported`. Uses the returned NDR row status, not the query filter, and checks shipment `status: NDR` and `opted_out: false` before a new opening. Repeated starts can return a saved case if the same authenticated AWB still returns that NDR as closed. No global or demo key.
+- Caps body size at 4 KiB, text at 600 characters, and TMS bearer at 1024 visible ASCII characters. GET reads and writes use short attempt deadlines; optional retry waits fit within the synchronous budget. An unconfirmed request can return pending; the worker will only replay the original body/key while its bounded recovery window allows. Permanent first-attempt rejections are distinct from ambiguous outcomes. Later or different messages do not supersede a pending command. P1 allows one booking per NDR; correction after terminal rejection, STOP and other reason flows are deferred.
+- A reattempt is committed only when the response parses as the same AWB with `REATTEMPT_SCHEDULED` and the exact requested date and slot; a malformed/mismatched success is ambiguous. The live disposable smoke verifies that confirmation and the app timeline agree with an independent shipment GET and a `REATTEMPT_SCHEDULED` TMS timeline entry. The fake-TMS crash test covers commit-then-drop; it does not claim the live sandbox fault was observed.
+
+## First-party routes (not judge contracts)
+
+- **Implemented in P1:** `GET /api/chat/:id` returns a safe transcript, projected shipment timeline and status (`awaiting_slot`, `pending`, `rejected`, `booked`). `POST /api/chat/:id/messages` uses the same turn handler as judge replies. Both are keyless capability routes gated by `ENABLE_EVAL_API`; no AWB, credentials, upstream error bodies, or internal command IDs are exposed. A customer opens `/#chat=<conversation_id>`; treat the link as a secret.
 - `POST /api/ops/login`, `POST /api/ops/logout`, `GET /api/ops/conversations` with paginated filters, `GET /api/ops/conversations/:id`, `GET /api/ops/metrics`, `POST /api/ops/conversations/:id/{takeover,release,messages}`. Authenticated, workspace-scoped sessions; origin checks on cookie mutations. State-mutating ops requests enforce version checks; refresh on conflict.
