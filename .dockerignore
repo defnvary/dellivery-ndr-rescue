@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!server/
+!server/package.json
+!server/src/
+!server/src/*.ts
+!shared/
+!shared/package.json
+!shared/src/
+!shared/src/*.ts
+!web/
+!web/package.json
+!web/vite.config.ts
+!web/index.html
+!web/src/
+!web/src/**

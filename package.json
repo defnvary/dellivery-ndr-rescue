@@ -1,0 +1,32 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11 <12"
+  },
+  "workspaces": [
+    "web",
+    "server",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "node --env-file-if-exists=.env server/src/main.ts",
+    "dev:web": "npm run dev --workspace @dellivery/web",
+    "build": "npm run build --workspace @dellivery/web",
+    "start": "node --env-file-if-exists=.env server/src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "node --test scripts/mongo.integration.ts",
+    "eval:pilot": "node --env-file-if-exists=.env scripts/pilot.ts",
+    "smoke:tms": "node scripts/tms-probe.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "concurrently": "10.1.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

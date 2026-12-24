@@ -1,0 +1,59 @@
+# Architecture
+
+## Shipped at P0
+
+- `web/` is a React/Vite landing page. Browser requests are relative; Vite proxies health/API in development and Express serves the built assets in production. There is no chat or ops UI yet.
+- `server/` runs erasable TypeScript directly on Node 24. Express exposes liveness independent of storage and readiness backed by Mongo. Zod checks server configuration; `shared/` exports the readiness schema consumed by the browser.
+- One official Mongo driver client per process. Startup creates `app_metadata.unique_service` and upserts one `ndr-rescue` record with a stable `_id`, `initializedAt`, and `schemaVersion`. The majority-acknowledged record is a persistence check, not a record of any shipment. Initialization failure stops the process; runtime ping failure returns 503 and can recover. Shutdown closes HTTP and the driver.
+- `scripts/tms-probe.ts` is offline from the web service: it calls the live sandbox through `server/src/tms.ts`, creates a new disposable tenant, and logs redacted shapes only. The probe's serial rolling request cap is not the future app's durable scheduler, and the probe does not supply a demo tenant to the server.
+- A multi-stage Docker build ships the SPA and server together, with no local `.env` in the build context. The Docker smoke tests real Mongo startup, outage recovery and app restart. Public HTTPS and Atlas have not been verified.
+
+## Planned for P1 and later
+
+The following diagram, collections, concurrency design, and metric definitions describe the target application, not functionality available in P0.
+
+```mermaid
+flowchart LR
+  UI[React Vite web: chat and ops] --> API[Express / same origin]
+  Judge[Judge eval hooks] --> API
+  API --> Domain[Conversation state machine + policy]
+  Domain --> DB[(MongoDB Atlas)]
+  Domain -. privacy-filtered classification .-> LLM[Optional provider]
+  Domain --> Ledger[Durable action commands]
+  Timer[Single process: poll / reminders / reconcile] --> Domain
+  Timer --> Client[Per-key limited TMS client]
+  Ledger --> Client --> TMS[Hosted sandbox]
+  Ledger --> DB
+  API --> DB
+```
+
+Sources of truth: TMS for shipment state and accepted mutations; Mongo for dialogue state, commands, suppression and locally observed timeline. Do not call TMS inside a Mongo transaction. Transactionally claim or stage in DB → perform network I/O → transactionally finalize committed action/version/audit. If a process dies between network commit and DB finalization, same-key replay bridges the gap. Keep Mongo replica set in integration tests to exercise transaction/CAS semantics. A timeline is local observed history, not a substitute for TMS readback.
+
+## Data model and indexes
+
+| Collection | Data / key constraints |
+|---|---|
+| `tenants` | Opaque ID, unique credential fingerprint, encrypted key + nonce/tag/version for evaluator tenants; demo credential from env. Access/cleanup scoped; no raw secrets in events. Retention of eval credentials must cover pending command reconciliation; alert on expiry before unresolved work is discarded. |
+| `conversations` | Unique `(tenantId, ndrId)`; AWB for TMS mapping; reason/brand/language; customer pseudonym if safe; status `active`, `needs_ops`, `resolved`, `closed`, `opted_out`; separate owner `bot`/`human`; version and bounded lease; optional current proposal; outcome, lifecycle timestamps and reminder fields. Index tenant/filter + `updatedAt`, due-time sparse/partial index; use stable pagination. |
+| `messages` | `conversationId`, sequence, direction, author kind, template/type, private text, timestamps. Unique `(conversationId, seq)` and logical opening/reminder/STOP-ack keys. Do not store customer text in events/logs; expose only to authorized viewers. |
+| `commands` | Unique `(tenantId, operationId)`; conversation reference, action and frozen payload, header, `queued/in_flight/unknown/committed/rejected/canceled`, next retry and lease, attempts, safe result, optional cost. Index retry due; protect body fields in storage and API projection. |
+| `events` | Append-only timeline per shipment (tenant + AWB or internal shipment ID), ordered by stable sequence; include NDR ID and conversation ID, dedupe key, safe transition metadata. Private transcript referenced, not duplicated. |
+| `suppressions` | Unique `(tenantId, customerScope)`; use HMAC of canonical identifiers if present, scoped by tenant, otherwise shipment fallback. Do not expire while tenant still sends, even if private transcripts expire. |
+| `poll_checkpoints`, `sessions` | Per-tenant feed progress and auth sessions; TTL for sessions. For limiter history, persist short-lived outbound-start records if needed to preserve rolling windows over restart. |
+
+## Concurrency, isolation and operability
+
+Serial processing per conversation with persistent version/lease, idempotent logical commands, single process job loops with bounded parallelism across conversations. No overlapping cron ticks. Test stale lease recovery and stale human/bot turns. Before dispatch recheck conversation ownership/version and suppression; once I/O starts, don't claim it was canceled. Customer/provider/eval contracts and ops projections should use separate DTOs. Operator inbox is demo-tenant only in public deployment. Keep viewer and mutation capabilities separate; demo testers never see judges' transcripts or credentials. Never place live secrets in test-login instructions. If public demo login is allowed, scope it to synthetic data and limit destructive changes; guard credential guessing and protect cross-origin cookie writes.
+
+Timeline includes ingest, opening, customer/agent messages by reference, detected intent/proposal, validation/rejection, write queued/attempt/retry/unknown/commit/reject, reminder, takeover/release, handoff, opts out and closure. Show exact date/slot and safe metadata in ops as authorized, plus attempts and correlation IDs. Implement server-side projections, input validation, explicit rate/body limits, redacted structured logs, graceful shutdown and startup index creation. Maintain privacy cleanup and run a secret scan before publish.
+
+## Metric definitions (demo cohort, filter by brand/time)
+
+- **Contacted** = unique eligible NDR cases with persisted outbound opening; label “chat initiated,” not “message delivered.” Also show reply rate if easy.
+- **Resolved** = unique contacted cases with a committed business outcome or explicit human resolution (break out RTO and human; opt-out, unanswered handoff and abuse closure tracked separately). Don't count failed/pending writes. Median time to resolve = `resolvedAt − firstContactAt`, resolved cohort only; show count and pending aging.
+- **Rescued %** = unique contacted cases with committed recovery (`reattempt`, `address_update` or `prepaid`) / contacted, counted once per NDR even if more than one write; label “TMS recovery actions,” not “delivered.” Zero denominator shows em dash. Re-attempt success / RTO tracked separately only with credible downstream TMS data.
+- **₹ cost per rescue** = measured variable inference + channel costs for the entire selected cohort / unique committed rescues; include model calls that didn't rescue, parameterize provider price and FX, expose breakdown and exclusions (staff/hosting, unless included deliberately). Do not count avoided RTO as actual revenue or label unknown cost as zero. Template-only web chat may genuinely have zero tracked variable provider cost.
+
+## Trade-offs
+
+Polling + capped cohort recovers missed webhook events without building extra ingress, but limits how fast 2,000 full events can be processed with 30 req/min and competing writes. One deployable and Mongo-backed jobs reduce integration/time overhead, but are not horizontal scaling or HA. Template-driven replies and local data entry minimize privacy/false promises; optional structured inference improves ambiguous intent without giving a model write authority. Web chat demonstrates contact initiation and customer experience without external channel delivery/consent claims.
