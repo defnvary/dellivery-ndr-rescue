@@ -8,7 +8,7 @@
 - `scripts/tms-probe.ts` is offline from the web service: it calls the live sandbox through `server/src/tms.ts`, creates a new disposable tenant, and logs redacted shapes only. The probe's serial rolling request cap is not the future app's durable scheduler, and the probe does not supply a demo tenant to the server.
 - A multi-stage Docker build ships only the SPA and app server, with no local `.env` in the build context and no MongoDB container. The credential-free Docker smoke checks the image assets and startup configuration guard. Live integration passed against the dedicated Atlas test database. Public Render HTTPS readiness passed, and the entrant verified production Atlas startup marker persistence across a Render restart.
 
-## Implemented for P1 (not yet on Render)
+## P1 (deployed on Render)
 
 1. `eval-routes.ts` validates/rate-limits capability routes and exposes the exact judge contracts only when enabled. `eval-tms.ts` reads the caller's AWB, checks returned row status, and validates shipment eligibility. HMAC scopes the credential; AES-GCM binds it to the scope and conversation ID. Neither raw TMS bodies nor raw customer text are stored.
 2. `reschedule.ts` accepts a small English grammar with an explicit day and slot, resolves dates in IST, and rejects Sunday or dates outside today through +3. The browser uses a fragment link to read the opening, post a reply, and view a projected timeline without handling the bearer.

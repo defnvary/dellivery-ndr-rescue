@@ -51,12 +51,16 @@ Committed the P0 verification docs locally as `243ee21` before starting P1. GPT 
 
 **Verified:** live sandbox accepted the P1 command and independent readback matched; controlled fake replay survived process loss. **Changed:** P1 uses a single atomic Mongo aggregate for conversation/command/events, rather than separate collections with transactions. **Still unknown:** live upstream replay lifetime and the deployed P1 route behavior. Keep one app instance and stable evaluator secrets; bounded retries park ambiguity, and P2 flows/ops are intentionally absent.
 
-**P1 deployed gate pending:** Render still runs P0. Owner to deploy P1, set `ENABLE_EVAL_API=true` and independent stable base64 `TENANT_KEY_ENCRYPTION_KEY` / `FINGERPRINT_SECRET` in Render, and run `P1_SMOKE_URL=https://<approved-host> npm run smoke:p1` for the deployed judge routes and independent TMS readback. No TMS or model key needs to be configured on the host.
+**P1 deploy requirement at handoff:** Deploy P1 with `ENABLE_EVAL_API=true` and independent stable base64 `TENANT_KEY_ENCRYPTION_KEY` / `FINGERPRINT_SECRET`, then run the deployed smoke. No TMS or model key needs to be configured on the host. See the deployment result below.
+
+## P1 deployed verification — 2026-12-24, 23:34 IST
+
+The first Render deploy of `75f2050` exited on invalid evaluator secrets. With the entrant's approval, updated only `ENABLE_EVAL_API` and the two evaluator secrets using Render MCP, then used the Render CLI to deploy that exact commit. Deploy `dep-dcmlt1v40ujc73bcsm3g` reached `live`; public `/readyz` returned 200. `P1_SMOKE_URL=https://dellivery-ndr-rescue-nlbh.onrender.com npm run smoke:p1` passed against a new disposable tenant: both judge requests returned 200, the booking for 2026-12-25 morning IST was confirmed, and the app timeline and independent shipment GET each showed exactly one schedule event. No secret, tenant identifier, or customer data was recorded. P2 was not started.
 
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
-- [ ] P1 — code, crash test, and live disposable TMS smoke passed locally; deployed smoke pending
+- [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
 - [ ] P2 — coverage and safety
 - [ ] P3 — ops workflow and judge UX
 - [ ] P4 — eval, release and walkthrough

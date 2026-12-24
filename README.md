@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** The [P0 skeleton is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). P1 adds a narrow `CUSTOMER_NOT_REACHABLE` reattempt flow, exercised locally against real Atlas and TMS; it has not been deployed. Other conversation flows and the ops console are not implemented yet.
+**Status:** [P1 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The `CUSTOMER_NOT_REACHABLE` reattempt flow passed a deployed smoke test against a disposable TMS tenant, including independent shipment readback. Other conversation flows and the ops console are not implemented yet.
 
 ## Configure Atlas
 
