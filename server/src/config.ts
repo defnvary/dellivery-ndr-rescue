@@ -25,6 +25,13 @@ const config = z.object({
     .pipe(z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(100)),
   DEMO_ENROLLMENT_LIMIT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(50)).prefault('10'),
   TMS_POLL_INTERVAL_SECONDS: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(15).max(600)).prefault('60'),
+  TMS_DEMO_INITIAL_PAGE: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(100_000)).prefault('1'),
+  OPS_DEMO_EMAIL: z.string().trim().toLowerCase().pipe(z.email().max(160)).optional(),
+  OPS_DEMO_PASSWORD_HASH: z.string().regex(/^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/).optional(),
+  APP_ORIGIN: z.string().refine(value => {
+    const url = URL.parse(value);
+    return !!url && ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && url.href === `${url.origin}/`;
+  }).transform(value => new URL(value).origin).optional(),
 }).superRefine((settings, ctx) => {
   if (settings.ENABLE_EVAL_API) {
     for (const field of ['TENANT_KEY_ENCRYPTION_KEY', 'FINGERPRINT_SECRET'] as const) {
@@ -40,6 +47,13 @@ const config = z.object({
   }
   if (settings.TMS_DEMO_AWBS.length && (!settings.ENABLE_EVAL_API || !settings.TMS_DEMO_API_KEY)) {
     ctx.addIssue({ code: 'custom', path: ['TMS_DEMO_AWBS'], message: 'Demo enrollment requires an enabled API and a dedicated key' });
+  }
+  if (settings.OPS_DEMO_EMAIL || settings.OPS_DEMO_PASSWORD_HASH) {
+    if (!settings.OPS_DEMO_EMAIL) ctx.addIssue({ code: 'custom', path: ['OPS_DEMO_EMAIL'], message: 'Ops requires both login settings' });
+    if (!settings.OPS_DEMO_PASSWORD_HASH) ctx.addIssue({ code: 'custom', path: ['OPS_DEMO_PASSWORD_HASH'], message: 'Ops requires both login settings' });
+    if (!settings.TMS_DEMO_API_KEY || !settings.ENABLE_EVAL_API) ctx.addIssue({ code: 'custom', path: ['TMS_DEMO_API_KEY'], message: 'Ops requires a dedicated demo scope' });
+    if (!settings.APP_ORIGIN || (settings.NODE_ENV === 'production' && !settings.APP_ORIGIN.startsWith('https://')))
+      ctx.addIssue({ code: 'custom', path: ['APP_ORIGIN'], message: 'Set the exact public origin for browser mutations' });
   }
   const expected = databaseNames[settings.NODE_ENV];
   if (settings.MONGODB_DB !== undefined && settings.MONGODB_DB !== expected) {

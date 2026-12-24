@@ -9,6 +9,8 @@ import { createEvalService, evalConversations } from './eval-service.ts';
 import { createEvalTms } from './eval-tms.ts';
 import { createTmsLane, tmsWindows, type createTmsTransport } from './tms.ts';
 import { demoPoller } from './demo-poll.ts';
+import { opsAuth, opsSessions } from './ops-auth.ts';
+import { opsRoutes } from './ops-routes.ts';
 
 export async function startServer(config: ReturnType<typeof loadConfig>, options: {
   port?: number; host?: string; transport?: ReturnType<typeof createTmsTransport>;
@@ -20,9 +22,12 @@ export async function startServer(config: ReturnType<typeof loadConfig>, options
   const tms = createEvalTms(createTmsLane(tmsWindows(db), options.transport));
   const service = secrets ? createEvalService({ db, retentionDays: config.EVAL_RETENTION_DAYS, tms, secrets, demoKey: config.TMS_DEMO_API_KEY }) : undefined;
   const poll = config.TMS_DEMO_API_KEY && service && secrets ? demoPoller({ db, tms, service, key: config.TMS_DEMO_API_KEY,
-    scope: secrets.scope(config.TMS_DEMO_API_KEY), allow: config.TMS_DEMO_AWBS, cap: config.DEMO_ENROLLMENT_LIMIT }) : undefined;
+    scope: secrets.scope(config.TMS_DEMO_API_KEY), allow: config.TMS_DEMO_AWBS, cap: config.DEMO_ENROLLMENT_LIMIT, initialPage: config.TMS_DEMO_INITIAL_PAGE }) : undefined;
+  const auth = secrets && config.OPS_DEMO_EMAIL && config.OPS_DEMO_PASSWORD_HASH && config.TMS_DEMO_API_KEY
+    ? opsAuth(db, { email: config.OPS_DEMO_EMAIL, verifier: config.OPS_DEMO_PASSWORD_HASH, secure: config.NODE_ENV === 'production', scope: secrets.scope(config.TMS_DEMO_API_KEY) }) : undefined;
+  const ops = service && auth && config.APP_ORIGIN ? opsRoutes({ service, auth, origin: config.APP_ORIGIN, ready: () => accepting }) : undefined;
   const app = createApp({ ready: database.ready, assets: resolve(import.meta.dirname, '../../web/dist'),
-    api: service ? evalRoutes(service, () => accepting) : undefined });
+    api: service ? evalRoutes(service, () => accepting) : undefined, ops });
   const server = app.listen(options.port ?? config.PORT, options.host ?? '0.0.0.0');
   let task: Promise<void> | undefined;
   let interval: NodeJS.Timeout | undefined;
@@ -47,6 +52,7 @@ export async function startServer(config: ReturnType<typeof loadConfig>, options
       await cases.createIndex({ 'job.dueAt': 1 }, { sparse: true, name: 'due_silence_jobs' });
       await cases.createIndex({ space: 1, identity: 1 }, { name: 'shared_customer_guard' });
       await tmsWindows(db).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expire_tms_window' });
+      if (ops) await opsSessions(db).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expire_ops_session' });
     } : undefined);
     accepting = true;
     if (service) interval = setInterval(() => {

@@ -58,7 +58,7 @@ For new disposable shipments, independent `GET /v1/shipments/{awb}` produced the
 
 - `GET /healthz` → `200 {"status":"ok"}` (no DB call).
 - `GET /readyz` → `200 {"status":"ready"}` after Mongo initialization and a successful ping, otherwise `503 {"status":"not_ready"}`. Both endpoints are non-cacheable and do not expose dependency details.
-- `GET /` serves the React build. Ops routes are not implemented. Eval and capability chat routes are registered only when `ENABLE_EVAL_API=true`.
+- `GET /` serves the React build; `/ops` serves the ops sign-in/inbox UI. Eval and capability chat routes are registered only when `ENABLE_EVAL_API=true`. Ops routes also require an explicitly configured demo tenant, verifier, and origin.
 
 ## Reliability contract
 
@@ -82,4 +82,4 @@ For new disposable shipments, independent `GET /v1/shipments/{awb}` produced the
 ## First-party routes (not judge contracts)
 
 - `GET /api/chat/:id` returns a safe transcript, projected shipment timeline and status (`awaiting_slot`, `pending`, `rejected`, `booked`, `resolved`, `stopped`, `needs_ops`, `closed`). `POST /api/chat/:id/messages` uses the same turn handler as judge replies. Both are keyless capability routes gated by `ENABLE_EVAL_API`; no AWB, credentials, upstream error bodies, or internal command IDs are exposed. A customer opens `/#chat=<conversation_id>`; treat the link as a secret.
-- `POST /api/ops/login`, `POST /api/ops/logout`, `GET /api/ops/conversations` with paginated filters, `GET /api/ops/conversations/:id`, `GET /api/ops/metrics`, `POST /api/ops/conversations/:id/{takeover,release,messages}`. Authenticated, workspace-scoped sessions; origin checks on cookie mutations. State-mutating ops requests enforce version checks; refresh on conflict.
+- `POST /api/ops/login` accepts `{email,password}` and sets a scoped session cookie; `POST /api/ops/logout` invalidates it. `GET /api/ops/conversations` returns paginated `rows`, `total`, filter options and aggregate `metrics`; query filters are `status`, `reason`, `brand`, `lang`, `age`, `window`, `page`. Metrics use `brand` and `window` only. `GET /api/ops/conversations/:id` projects transcripts, notes, timeline, and safe command status. `POST /api/ops/conversations/:id/{takeover,release,messages,resolve,notes}` requires the latest `{version}` (plus `{text}` for messages/notes); conflicts return `409`. The server checks exact Origin on cookie mutations and limits the workspace to its configured synthetic demo tenant; evaluator IDs return `404`.

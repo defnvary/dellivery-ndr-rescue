@@ -4,8 +4,8 @@ import type { createEvalTms } from './eval-tms.ts';
 
 type Checkpoint = { _id: string; page: number; updatedAt: Date; lastFullScanAt?: Date };
 
-export function demoPoller({ db, scope, key, allow, cap, tms, service }: {
-  db: Db; scope: string; key: string; allow: readonly string[]; cap: number;
+export function demoPoller({ db, scope, key, allow, cap, tms, service, initialPage = 1 }: {
+  db: Db; scope: string; key: string; allow: readonly string[]; cap: number; initialPage?: number;
   tms: ReturnType<typeof createEvalTms>; service: ReturnType<typeof createEvalService>;
 }) {
   const checkpoints = db.collection<Checkpoint>('demo_poll_checkpoints', { writeConcern: { w: 'majority' } });
@@ -18,7 +18,7 @@ export function demoPoller({ db, scope, key, allow, cap, tms, service }: {
     try {
       const enrolled = () => cases.countDocuments({ scope, kind: 'demo' });
       if (!allowed.size || await enrolled() >= Math.min(cap, allowed.size)) return;
-      let page = (await checkpoints.findOne({ _id: scope }))?.page ?? 1;
+      let page = (await checkpoints.findOne({ _id: scope }))?.page ?? initialPage;
       for (let count = 0; count < 2; count++) {
         const limit = Math.min(cap, allowed.size);
         if (await enrolled() >= limit) return;

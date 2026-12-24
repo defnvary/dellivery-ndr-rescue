@@ -23,9 +23,16 @@
 - A job timestamp in the conversation gives one reminder at 30 minutes, then a durable `needs_ops` handoff 60 minutes after that reminder. A stale reminder goes straight to handoff. The worker uses compare-and-set and will not send after STOP, reply, or closure. The handoff is internal only; `humanReply` is an internal policy boundary, not a public route. There is no external messaging adapter or ops inbox.
 - `demo-poll.ts` reads only the dedicated environment key, shares the central TMS limiter, persists the next page after processing, and caps enrollment to explicitly allowlisted synthetic AWBs. One process runs one poll tick at a time. Demo and eval use separate tenant scopes, and the judge route cannot open or use demo cases. An opaque suppression guard survives transcript expiry.
 
-## Target beyond P2
+## P3 additions
 
-The following diagram, separate collections, concurrency design, and metric definitions describe the target application, not the exact P2 data model.
+- `ops-auth.ts` checks a salted scrypt verifier, creates expiring random-token sessions in Atlas (only token digests stored), and emits HTTP-only, SameSite Strict cookies. Render cookies are Secure. `ops-routes.ts` requires the exact `APP_ORIGIN` on mutations, bounds login attempts and body sizes, and never reads or exposes evaluator rows. No ops credential is sent in a provider prompt or shipped to the browser bundle.
+- The authenticated inbox uses a capped demo-tenant projection, filters status/reason/brand/language/age, and returns ten rows per page. The detail displays private transcript and notes, projected timeline, attempt count, and pending/committed/failed status; no bearer, AWB, phone, frozen payload, payment URL, or idempotency key. Notes are invisible to customers. Case capabilities remain private links.
+- Ownership is independent of workflow status. Takeover uses the customer guard and case version to remove reminders/proposals and cancel only a queued command. The dispatcher checks ownership before TMS I/O; a write already in flight can still finalize with its existing lease, but no autonomous confirmation is sent under human ownership. Release does not recreate reminders or clear suppression. Stale versions are rejected; STOP and human replies share the same transactional guard.
+- Metrics use unique, retained demo NDR cases filtered by brand and opening period; other filters only change the inbox. Durable opening/first-resolution timestamps and history determine contacted, resolved (including explicit human resolution), rescued, and median. Recovery commands count at most once per case and are not delivered shipments.
+
+## Target design
+
+The diagram and separate-collection table below describe the broader architecture. P3 still embeds the conversation, command, transcript, and timeline in one Mongo document.
 
 ```mermaid
 flowchart LR

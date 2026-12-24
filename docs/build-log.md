@@ -90,6 +90,14 @@ Re-ran `npm run typecheck` and `npm run smoke:p2` against a new disposable tenan
 
 At the entrant's request, pushed `fedc04c` to the existing private repository. Render auto-deploy `dep-dcmme3q9lscs73fg51u0` reached `live`; public `/readyz` returned 200. `P2_SMOKE_URL=https://dellivery-ndr-rescue-nlbh.onrender.com npm run smoke:p2` passed with a fresh disposable tenant: unserviceable pincode left the address unchanged; valid correction, prepaid pending, return acceptance, and opt-out each had one matching independent TMS event. Post-STOP reschedule and repeated STOP returned no replies, with no next attempt scheduled. `P1_SMOKE_URL=https://dellivery-ndr-rescue-nlbh.onrender.com npm run smoke:p1` also passed: 2026-12-26 morning IST, one app commit and one TMS reattempt event on a different disposable tenant. No Render variables or owner demo cohort were changed. No P3 work.
 
+## P3 implementation and local gates — 2026-12-25, 00:12–00:30 IST
+
+GPT 6.2 Sol built the demo-scoped operator inbox, case detail, notes, version-checked takeover/release and reply, and cohort metrics in `server/src/ops-*.ts`, `eval-service.ts`, and `web/src/ops.jsx`. The exact judge routes and response shapes remain intact. Operator cookies and P3 requests are isolated from evaluator credentials and cases. No model calls or P4 work.
+
+- `npm ci`, `npm run typecheck`, `npm test` (50 passed), build, app-only Docker smoke, Atlas integration (3 passed), and Playwright (1 passed) all passed. The browser test uses separate operator and customer contexts. It verifies the inbox filters, unauthorized access and cross-origin rejection, evaluator case isolation, version conflict, human takeover with no bot reply/new write, human reply in customer chat, and release. A held fake-TMS booking remained visibly in flight through takeover, finalized exactly once with no autonomous confirmation, and a later human send after STOP returned 409. Metrics verified one contacted/resolved/rescued case; unit tests cover mixed cohorts and median/empty denominators.
+- Live local P1 (with Chromium), P2 (all four readbacks and negative cases) and P2 demo polling regressions passed against fresh disposable TMS tenants with Atlas test. Prepared a separate synthetic production demo cohort on a verified live page; no judge or prior owner demo records touched. Private setup file is Git-ignored; no credentials recorded in this log.
+- Deployment/retest to follow. Scope limits: one synthetic demo operator account and tenant, metrics of retained chats only, in-app messaging only, no P4 pilot accuracy or pricing work.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified

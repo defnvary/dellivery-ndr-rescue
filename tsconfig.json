@@ -19,6 +19,8 @@
     "web/src",
     "web/vite.config.ts",
     "scripts",
+    "e2e",
+    "playwright.config.ts",
     "vitest.config.ts"
   ]
 }

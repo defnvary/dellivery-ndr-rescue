@@ -9,13 +9,16 @@ import { backoff, retryable, TmsDispatchCanceled, TmsError } from './tms.ts';
 
 type Message = { role: 'agent' | 'customer' | 'human'; text: string };
 type ActionEvent = `${'reattempt' | 'address' | 'prepaid' | 'rto' | 'opt_out'}_${'queued' | 'unknown' | 'rejected' | 'committed'}`;
-type TimelineEvent = { at: Date; kind: ActionEvent | 'opened' | 'reminder_sent' | 'needs_ops' | 'closed' | 'stopped' | 'human_reply'; booking?: Booking };
+type TimelineEvent = { at: Date; kind: ActionEvent | 'opened' | 'reminder_sent' | 'needs_ops' | 'closed' | 'stopped' | 'human_reply' |
+  'takeover' | 'release' | 'human_resolved' | 'ops_note'; booking?: Booking };
+export type OpsAction = 'takeover' | 'release' | 'messages' | 'resolve' | 'notes';
 type Command = Effect & { idempotencyKey: string; state: 'queued' | 'in_flight' | 'unknown' | 'committed' | 'rejected' | 'canceled';
   attempts: number; stagedAt: Date; dueAt?: Date; claim?: string };
 type Conversation = { _id: string; space: string; scope: string; caseHash: string; awb?: string; credential?: SealedKey; expiresAt: Date;
   messages: Message[]; timeline: TimelineEvent[]; command?: Command; stopCommand?: Command;
   kind?: 'eval' | 'demo'; identity?: string; reason?: string; lang?: Language; initialLang?: Language; version?: number; proposal?: Proposal;
   redirected?: boolean; lifecycle?: 'active' | 'needs_ops' | 'closed' | 'stopped'; job?: { kind: 'reminder' | 'handoff'; dueAt: Date };
+  owner?: 'bot' | 'human'; brand?: string; firstContactAt?: Date; resolvedAt?: Date; notes?: { at: Date; text: string }[];
 };
 type Guard = { _id: string; fence: number; stopped?: boolean };
 
@@ -42,6 +45,7 @@ function effectOf(command: Command): Effect {
 const bookingOf = (effect: Effect) => effect.action === 'reattempt' ? { booking: { date: effect.body.date, slot: effect.body.slot } } : {};
 const staged = (effect: Effect, at: Date): Command => ({ ...effect, idempotencyKey: token(), state: 'queued', attempts: 0, stagedAt: at, dueAt: at });
 const active = { lifecycle: { $nin: ['closed', 'needs_ops', 'stopped'] as ('closed' | 'needs_ops' | 'stopped')[] } };
+const bot = { ...active, owner: { $ne: 'human' as const } };
 
 export function createEvalService({ db, tms, secrets, retentionDays = 7, now = () => new Date(), demoKey,
   reminderMs = 30 * 60_000, handoffMs = 60 * 60_000 }: {
@@ -84,7 +88,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     if (previous) {
       if (previous.space !== secrets.space) throw new EvalError(503, 'conversation_unavailable');
       if (previous.expiresAt <= new Date()) throw new EvalError(410, 'conversation_expired');
-      return { conversation_id: previous._id, ...(await isSuppressed(previous) || previous.lifecycle === 'closed' || previous.lifecycle === 'needs_ops' ? silence
+      return { conversation_id: previous._id, ...(await isSuppressed(previous) || previous.lifecycle === 'closed' || previous.lifecycle === 'needs_ops' || previous.owner === 'human' || previous.resolvedAt ? silence
         : reply(openingFor(previous.reason ?? ndr.reason_code, previous.initialLang ?? 'en'))) };
     }
     if (ndr.status === 'closed' || !(await tms.eligibleShipment(scope, ndr.awb, key, deadline))) throw new EvalError(404, 'ndr_not_found');
@@ -94,7 +98,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     const lang = languageOf(ndr.customer?.preferred_language);
     const text = openingFor(ndr.reason_code, lang);
     const fresh: Conversation = { _id: id, space: secrets.space, ...query, kind: channel, identity, awb: ndr.awb, reason: ndr.reason_code, lang, initialLang: lang, version: 0,
-      credential: secrets.seal(key, scope, id), lifecycle: 'active', job: { kind: 'reminder', dueAt: new Date(at.getTime() + reminderMs) },
+      credential: secrets.seal(key, scope, id), lifecycle: 'active', owner: 'bot', brand: ndr.brand || 'Unspecified', firstContactAt: at, job: { kind: 'reminder', dueAt: new Date(at.getTime() + reminderMs) },
       expiresAt: new Date(at.getTime() + retentionDays * 86_400_000), messages: [agent(text)], timeline: [{ at, kind: 'opened' }] };
     return guarded(identity, async (session, suppressed) => {
       if (suppressed) throw new EvalError(404, 'ndr_not_found');
@@ -109,11 +113,11 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     if (deadline - instant.getTime() < 450) return;
     const lease = token();
     const row = await conversations.findOneAndUpdate({ ...readQuery(id),
-      ...(field === 'command' ? active : {}),
+      ...(field === 'command' ? bot : {}),
       [`${field}.state`]: { $in: ['queued', 'unknown', 'in_flight'] }, [`${field}.dueAt`]: { $lte: instant },
       [`${field}.attempts`]: { $lt: maxAttempts }, [`${field}.stagedAt`]: { $gt: new Date(instant.getTime() - recoveryMs) },
     }, { $set: { [`${field}.state`]: 'in_flight', [`${field}.claim`]: lease, [`${field}.dueAt`]: new Date(instant.getTime() + leaseMs) },
-      $inc: { [`${field}.attempts`]: 1 } }, { returnDocument: 'after' });
+      $inc: { [`${field}.attempts`]: 1, version: 1 } }, { returnDocument: 'after' });
     const command = row?.[field];
     if (!row || !command || !row.awb || !row.credential) return;
     const effect = effectOf(command);
@@ -122,7 +126,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     let succeeded = false;
     const check = async () => {
       if (field === 'stopCommand') return true;
-      const latest = await conversations.findOne({ ...claim, ...active }, { projection: { identity: 1, scope: 1, awb: 1, caseHash: 1, lifecycle: 1 } });
+      const latest = await conversations.findOne({ ...claim, ...bot }, { projection: { identity: 1, scope: 1, awb: 1, caseHash: 1, lifecycle: 1 } });
       return !!latest && !(await isSuppressed(latest));
     };
     try {
@@ -143,11 +147,12 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       const automatic = !succeeded && retryable(failure) && (field === 'stopCommand' || (!suppressed && (current.lifecycle === 'active' || current.lifecycle === undefined))) && command.attempts < maxAttempts && next < command.stagedAt.getTime() + recoveryMs;
       const state = succeeded ? 'committed' : canceled ? 'canceled' : terminal ? 'rejected' : 'unknown';
       const event = state === 'canceled' ? null : { at: now(), kind: kind(effect.action, state), ...(succeeded ? bookingOf(effect) : {}) };
-      const message = field === 'command' && !suppressed && (current.lifecycle === 'active' || current.lifecycle === undefined) && (succeeded || terminal)
+      const message = field === 'command' && !suppressed && current.owner !== 'human' && (current.lifecycle === 'active' || current.lifecycle === undefined) && (succeeded || terminal)
         ? agent(succeeded ? accepted(effect, current.lang ?? 'en') : say('rejected', current.lang ?? 'en')) : null;
       const update: UpdateFilter<Conversation> = {
-        $set: { [`${field}.state`]: state, ...(automatic ? { [`${field}.dueAt`]: new Date(next) } : {}) },
-        $unset: { [`${field}.claim`]: '', ...(!automatic ? { [`${field}.dueAt`]: '' } : {}) },
+        $set: { [`${field}.state`]: state, ...(automatic ? { [`${field}.dueAt`]: new Date(next) } : {}),
+          ...(succeeded && field === 'command' && !current.resolvedAt ? { resolvedAt: now() } : {}) },
+        $inc: { version: 1 }, $unset: { [`${field}.claim`]: '', ...(!automatic ? { [`${field}.dueAt`]: '' } : {}) },
         ...(event || message ? { $push: { ...(event ? { timeline: event } : {}), ...(message ? { messages: { $each: [message], $slice: -40 } } : {}) } } : {}),
       };
       await conversations.updateOne(claim, update, { session });
@@ -159,7 +164,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
   async function outcome(id: string, deadline: number) {
     let row = await find(id);
     for (let i = 0; i < 2 && row.command; i++) {
-      if (await isSuppressed(row)) return silence;
+      if (row.owner === 'human' || await isSuppressed(row)) return silence;
       const { state, dueAt, stagedAt } = row.command;
       if (state === 'committed') return reply(accepted(effectOf(row.command), row.lang ?? 'en'));
       if (state === 'rejected') return reply(say('rejected', row.lang ?? 'en'));
@@ -170,7 +175,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       await dispatch(id, deadline);
       row = await find(id);
     }
-    if (await isSuppressed(row)) return silence;
+    if (row.owner === 'human' || await isSuppressed(row)) return silence;
     if (row.command?.state === 'committed') return reply(accepted(effectOf(row.command), row.lang ?? 'en'));
     if (row.command?.state === 'rejected') return reply(say('rejected', row.lang ?? 'en'));
     return reply(say('pending', row.lang ?? 'en'));
@@ -208,9 +213,17 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     if (await isSuppressed(row)) return silence;
     const { lang, preference } = classifyLanguage(text, row.lang ?? 'en');
     if (isStop(text)) return stop(row, lang);
-    if (row.lifecycle === 'needs_ops' || row.lifecycle === 'closed') return silence;
     const identity = identityOf(row);
-    const query = { ...readQuery(id), ...active, version: row.version === undefined ? { $exists: false as const } : row.version };
+    if (row.owner === 'human' || row.lifecycle === 'needs_ops') {
+      if (row.kind === 'demo') await guarded(identity, async (session, suppressed) => {
+        if (!suppressed) await conversations.updateOne({ ...readQuery(id), lifecycle: { $nin: ['stopped', 'closed'] },
+          $or: [{ owner: 'human' }, { lifecycle: 'needs_ops' }] },
+          { $push: { messages: { $each: [{ role: 'customer', text }], $slice: -40 } }, $unset: { job: '' } }, { session });
+      });
+      return silence;
+    }
+    if (row.lifecycle === 'closed' || (row.resolvedAt && !row.command)) return silence;
+    const query = { ...readQuery(id), ...bot, version: row.version === undefined ? { $exists: false as const } : row.version };
     // A reply cancels the silence job before any pincode network check. A worker that won first is already committed.
     if (row.job) {
       const acknowledged = await guarded(identity, async (session, suppressed) => !suppressed &&
@@ -219,7 +232,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     }
     const proposal = row.proposal;
     let decision: Decision = preference ? { copy: 'clarify' } : decide(text, lang, row.reason ?? 'CUSTOMER_NOT_REACHABLE', proposal, !!row.redirected, now());
-    if (row.command) {
+    if (row.command && row.command.state !== 'canceled') {
       const effect = effectOf(row.command);
       const repeatBooking = 'effect' in decision && decision.effect.action === 'reattempt' && effect.action === 'reattempt' &&
         decision.effect.body.date === effect.body.date && decision.effect.body.slot === effect.body.slot;
@@ -252,7 +265,8 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       const effect = decision.effect;
       const saved = await guarded(identity, async (session, suppressed) => {
         if (suppressed) return false;
-        const customer = effect.action === 'reattempt' ? [{ role: 'customer' as const, text: `${effect.body.date} ${effect.body.slot} (IST)` }] : [];
+        const customer = row.kind === 'demo' ? [{ role: 'customer' as const, text }]
+          : effect.action === 'reattempt' ? [{ role: 'customer' as const, text: `${effect.body.date} ${effect.body.slot} (IST)` }] : [];
         const result = await conversations.updateOne(query, {
           $set: { command: staged(effect, new Date()), lang }, $inc: { version: 1 }, $unset: { job: '', proposal: '' },
           $push: { timeline: { at, kind: kind(effect.action, 'queued'), ...bookingOf(effect) },
@@ -260,7 +274,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
         }, { session });
         return result.matchedCount === 1;
       });
-      if (!saved) return (await isSuppressed(row)) ? silence : reply(say('pending', lang));
+      if (!saved) { const latest = await find(id); return latest.owner === 'human' || await isSuppressed(latest) ? silence : reply(say('pending', lang)); }
       return outcome(id, deadline);
     }
     if (!('copy' in decision)) throw new EvalError(503, 'conversation_unavailable');
@@ -271,24 +285,27 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       const result = await conversations.updateOne(query, {
         $set: { lang, ...(info.proposal ? { proposal: info.proposal } : {}), ...(info.end ? { lifecycle: info.end } : {}), ...(info.redirected ? { redirected: true } : {}) },
         $inc: { version: 1 }, $unset: { job: '', ...(info.proposal === null ? { proposal: '' } : {}) },
-        $push: { messages: { $each: [agent(message)], $slice: -40 }, ...(info.end ? { timeline: { at, kind: info.end } } : {}) },
+        $push: { messages: { $each: [...(row.kind === 'demo' ? [{ role: 'customer' as const, text }] : []), agent(message)], $slice: -40 },
+          ...(info.end ? { timeline: { at, kind: info.end } } : {}) },
       }, { session });
       if (result.matchedCount && info.end) await conversations.updateOne({ _id: id, 'command.state': 'queued' },
         { $set: { 'command.state': 'canceled' }, $unset: { 'command.dueAt': '' } }, { session });
       return result.matchedCount === 1;
     });
-    if (!saved || await isSuppressed(row)) return silence;
+    if (!saved) return silence;
+    const latest = await find(id);
+    if (latest.owner === 'human' || await isSuppressed(latest)) return silence;
     return reply(message);
   }
 
   async function recoverJobs() {
     const instant = now();
-    const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant }, ...active, 'job.dueAt': { $lte: instant } }).sort({ 'job.dueAt': 1 }).limit(10).toArray();
+    const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant }, ...bot, 'job.dueAt': { $lte: instant } }).sort({ 'job.dueAt': 1 }).limit(10).toArray();
     for (const row of rows) {
       if (!row.job) continue;
       const { kind: job, dueAt } = row.job;
       await guarded(identityOf(row), async (session, suppressed) => {
-        const query = { ...readQuery(row._id), ...active, 'job.kind': job, 'job.dueAt': dueAt };
+        const query = { ...readQuery(row._id), ...bot, 'job.kind': job, 'job.dueAt': dueAt };
         if (suppressed) { await conversations.updateOne(query, { $unset: { job: '' } }, { session }); return; }
         if (job === 'handoff' || instant.getTime() - dueAt.getTime() >= handoffMs) {
           await conversations.updateOne(query, { $set: { lifecycle: 'needs_ops' }, $inc: { version: 1 }, $unset: { job: '' },
@@ -301,7 +318,76 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     }
   }
 
+  function demoQuery(): Filter<Conversation> {
+    if (!demoScope) throw new EvalError(503, 'demo_not_configured');
+    return { kind: 'demo', scope: demoScope, space: secrets.space, expiresAt: { $gt: now() } };
+  }
+  async function demoCase(id: string) {
+    const row = await conversations.findOne({ ...demoQuery(), _id: id });
+    if (!row) throw new EvalError(404, 'conversation_not_found');
+    return row;
+  }
+  const business = new Set(['reattempt_committed', 'address_committed', 'prepaid_committed', 'rto_committed', 'human_resolved']);
+  const recovery = new Set(['reattempt_committed', 'address_committed', 'prepaid_committed']);
+  function opsSummary(row: Conversation, suppressed: boolean) {
+    const firstContactAt = row.firstContactAt ?? row.timeline.find(event => event.kind === 'opened')?.at ?? null;
+    const outcome = row.timeline.find(event => business.has(event.kind));
+    const resolvedAt = row.resolvedAt ?? outcome?.at ?? null;
+    const status = suppressed ? 'opted_out' as const : resolvedAt ? 'resolved' as const : row.lifecycle === 'closed' ? 'closed' as const
+      : row.lifecycle === 'needs_ops' ? 'needs_ops' as const : 'active' as const;
+    return { id: row._id, owner: row.owner ?? 'bot', status, brand: row.brand || 'Unspecified', reason: row.reason || 'UNKNOWN', lang: row.lang ?? 'en',
+      version: row.version ?? 0, firstContactAt, resolvedAt, outcome: outcome?.kind ?? null, rescued: row.timeline.some(event => recovery.has(event.kind)),
+      ageMinutes: firstContactAt ? Math.max(0, Math.floor((now().getTime() - firstContactAt.getTime()) / 60_000)) : null };
+  }
+  function opsCommand(command?: Command) {
+    if (!command) return null;
+    return { action: effectOf(command).action, state: command.state, attempts: command.attempts, stagedAt: command.stagedAt,
+      dueAt: command.dueAt ?? null, ...bookingOf(effectOf(command)) };
+  }
+
   return {
+    async listOps() {
+      // Lifetime demo enrollment is capped at 50 per dedicated credential; no evaluator rows are read here.
+      const rows = await conversations.find(demoQuery(), { projection: { messages: 0, notes: 0, awb: 0, credential: 0, proposal: 0, command: 0, stopCommand: 0 } })
+        .sort({ firstContactAt: -1, _id: 1 }).limit(50).toArray();
+      const blocked = new Set((await guards.find({ _id: { $in: rows.map(identityOf) }, stopped: true }, { projection: { _id: 1 } }).toArray()).map(row => row._id));
+      return rows.map(row => opsSummary(row, row.lifecycle === 'stopped' || blocked.has(identityOf(row))));
+    },
+    async opsDetail(id: string) {
+      const row = await demoCase(id);
+      return { ...opsSummary(row, await isSuppressed(row)), messages: row.messages, timeline: row.timeline, notes: row.notes ?? [],
+        command: opsCommand(row.command), optOut: opsCommand(row.stopCommand) };
+    },
+    async opsUpdate(id: string, action: OpsAction, version: number, text?: string) {
+      const row = await demoCase(id);
+      const at = now();
+      await guarded(identityOf(row), async (session, suppressed) => {
+        const current = await conversations.findOne({ ...demoQuery(), _id: id }, { session });
+        if (!current) throw new EvalError(404, 'conversation_not_found');
+        if ((current.version ?? 0) !== version) throw new EvalError(409, 'stale_case');
+        if ((suppressed || current.lifecycle === 'stopped') && action !== 'notes') throw new EvalError(409, 'messages_suppressed');
+        const human = current.owner === 'human';
+        if (action === 'takeover' && (human || current.lifecycle === 'closed')) throw new EvalError(409, 'cannot_take_over');
+        if (['release', 'messages', 'resolve'].includes(action) && !human) throw new EvalError(409, 'human_ownership_required');
+        if ((action === 'messages' || action === 'resolve') && (current.lifecycle === 'closed' || (current.resolvedAt && !current.command))) throw new EvalError(409, 'case_closed');
+        const state = current.command?.state;
+        if (action === 'resolve' && (current.resolvedAt || state === 'queued' || state === 'in_flight' || state === 'unknown')) throw new EvalError(409, 'cannot_resolve');
+        if ((action === 'messages' || action === 'notes') && (!text || !text.trim() || text.length > 600)) throw new EvalError(400, 'invalid_request');
+        const event = { at, kind: ({ takeover: 'takeover', release: 'release', messages: 'human_reply', resolve: 'human_resolved', notes: 'ops_note' } as const)[action] };
+        const update: UpdateFilter<Conversation> = { $inc: { version: 1 }, $push: { timeline: event } };
+        if (action === 'takeover') {
+          update.$set = { owner: 'human', ...(state === 'queued' ? { 'command.state': 'canceled' } : {}) };
+          update.$unset = { job: '', proposal: '', ...(state === 'queued' ? { 'command.dueAt': '' } : {}) };
+        } else if (action === 'release') {
+          update.$set = { owner: 'bot', ...(current.lifecycle === 'needs_ops' ? { lifecycle: 'active' } : {}) };
+          update.$unset = { job: '' };
+        } else if (action === 'messages') update.$push = { timeline: event, messages: { $each: [{ role: 'human', text: text! }], $slice: -40 } };
+        else if (action === 'resolve') { update.$set = { resolvedAt: at }; update.$unset = { job: '', proposal: '' }; }
+        else update.$push = { timeline: event, notes: { $each: [{ at, text: text! }], $slice: -30 } };
+        const match = { ...demoQuery(), _id: id, version: current.version ?? { $exists: false } };
+        if (!(await conversations.updateOne(match, update, { session })).matchedCount) throw new EvalError(409, 'stale_case');
+      });
+    },
     async start(awb: string, key: string) {
       const scope = secrets.scope(key);
       if (scope === demoScope) throw new EvalError(403, 'dedicated_tenant');
@@ -315,11 +401,15 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       return enroll(ndr, demoKey, 'demo', deadline);
     },
     turn,
+    async botMayReply(id: string) {
+      const row = await find(id);
+      return row.owner !== 'human' && !(await isSuppressed(row));
+    },
     async chat(id: string) {
       const row = await find(id, 'chat');
       const status = await isSuppressed(row) ? 'stopped' : row.lifecycle === 'needs_ops' || row.lifecycle === 'closed' ? row.lifecycle
         : row.command?.state === 'committed' ? effectOf(row.command).action === 'reattempt' ? 'booked' : 'resolved' : row.command?.state === 'rejected' ? 'rejected' : row.command ? 'pending' : 'awaiting_slot';
-      return { messages: row.messages, timeline: row.timeline, status };
+      return { messages: row.messages, timeline: row.timeline.filter(event => event.kind !== 'ops_note'), status };
     },
     // Internal P2 policy boundary. No HTTP/operator access until P3 authorization and tenant UI are implemented.
     async humanReply(id: string, text: string) {
@@ -336,7 +426,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     async recover() {
       const instant = new Date();
       for (const field of ['stopCommand', 'command'] as const) {
-        const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant },
+        const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant }, ...(field === 'command' ? { owner: { $ne: 'human' } } : {}),
           $or: [
             { [`${field}.state`]: 'queued', [`${field}.dueAt`]: { $lte: new Date(instant.getTime() - (field === 'command' ? 1000 : 0)) } },
             { [`${field}.state`]: { $in: ['in_flight', 'unknown'] }, [`${field}.dueAt`]: { $lte: instant } },
@@ -360,7 +450,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       const cutoff = new Date(Date.now() - leaseMs);
       const rows = await conversations.find({ expiresAt: { $lte: cutoff }, credential: { $exists: true } }, { projection: { _id: 1 } }).limit(50).toArray();
       if (rows.length) await conversations.updateMany({ _id: { $in: rows.map(row => row._id) }, expiresAt: { $lte: cutoff } },
-        { $unset: { awb: '', credential: '', command: '', stopCommand: '', proposal: '', job: '', identity: '' }, $set: { messages: [], timeline: [] } });
+        { $unset: { awb: '', credential: '', command: '', stopCommand: '', proposal: '', job: '', identity: '', notes: '' }, $set: { messages: [], timeline: [] } });
     },
   };
 }

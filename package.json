@@ -24,9 +24,12 @@
     "smoke:tms": "node scripts/tms-probe.ts",
     "smoke:p1": "node --env-file-if-exists=.env.test scripts/p1-smoke.ts",
     "smoke:p2": "node --env-file-if-exists=.env.test scripts/p2-smoke.ts",
-    "smoke:p2:demo": "node --env-file-if-exists=.env.test scripts/p2-demo-smoke.ts"
+    "smoke:p2:demo": "node --env-file-if-exists=.env.test scripts/p2-demo-smoke.ts",
+    "test:e2e": "node --env-file-if-exists=.env.test node_modules/@playwright/test/cli.js test",
+    "test:e2e:prod": "node --env-file=.env.ops node_modules/@playwright/test/cli.js test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "concurrently": "10.1.0",
     "typescript": "7.1.2",

@@ -1,7 +1,8 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readinessSchema } from '@dellivery/shared';
 import { Chat } from './chat.jsx';
+const Ops = lazy(() => import('./ops.jsx').then(module => ({ default: module.Ops })));
 import './style.css';
 
 function App() {
@@ -27,9 +28,10 @@ function App() {
   }, []);
   return (
     <main>
-      <p className="eyebrow">Sandbox · Delivery reattempt</p>
+      <p className="eyebrow">Sandbox · Delivery support</p>
       <h1>Dellivery NDR Rescue</h1>
-      <p>Open a conversation with the private chat link for your shipment.</p>
+      <p>Open a conversation with the private chat link for your shipment, or <a href="/ops">sign in to the synthetic demo inbox</a>.</p>
+      <section><h2>Judge API</h2><p>Start with <code>POST /api/eval/conversations</code> using your sandbox AWB and TMS key. Reply with <code>POST /api/eval/conversations/&lt;id&gt;/messages</code>. No operator login is needed for judge requests.</p></section>
       <p className="status" role="status">{status}</p>
     </main>
   );
@@ -38,4 +40,6 @@ function App() {
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
 const chatId = /^#chat=([A-Za-z0-9_-]{43})$/.exec(window.location.hash)?.[1];
-createRoot(root).render(<StrictMode>{chatId ? <Chat id={chatId} /> : <App />}</StrictMode>);
+createRoot(root).render(<StrictMode><Suspense fallback={<p role="status">Loading…</p>}>
+  {window.location.pathname === '/ops' ? <Ops /> : chatId ? <Chat id={chatId} /> : <App />}
+</Suspense></StrictMode>);

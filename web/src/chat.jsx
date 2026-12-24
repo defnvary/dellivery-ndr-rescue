@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { chatSchema, replySchema } from '@dellivery/shared/chat';
 
-const labels = {
+export const timelineLabels = {
   opened: 'Conversation opened', reattempt_queued: 'Reattempt requested', reattempt_unknown: 'Booking not yet confirmed',
   reattempt_rejected: 'Booking not accepted', reattempt_committed: 'Reattempt booked',
   address_queued: 'Address correction requested', address_unknown: 'Address correction not yet confirmed', address_rejected: 'Address correction not accepted', address_committed: 'Address correction accepted',
@@ -9,6 +9,7 @@ const labels = {
   rto_queued: 'Return requested', rto_unknown: 'Return request not yet confirmed', rto_rejected: 'Return request not accepted', rto_committed: 'Return request accepted',
   opt_out_queued: 'Opt-out queued', opt_out_unknown: 'Opt-out pending in TMS', opt_out_rejected: 'Opt-out not accepted by TMS', opt_out_committed: 'Opt-out synced to TMS',
   reminder_sent: 'Reminder sent', needs_ops: 'Handed off to the delivery desk', closed: 'Chat closed', stopped: 'Messages stopped locally', human_reply: 'Delivery desk replied',
+  takeover: 'Human takeover', release: 'Released to automation', human_resolved: 'Resolved by delivery desk', ops_note: 'Internal note added',
 };
 
 /** @param {{ id: string }} props */
@@ -65,7 +66,7 @@ export function Chat({ id }) {
     <p role="status">{feedback || (view?.status === 'pending' ? 'The request is not confirmed yet.' : '')}</p>
     <button type="button" disabled={busy} onClick={() => { void refresh().then(() => setFeedback('')).catch(() => setFeedback('Couldn’t refresh the conversation.')); }}>Check status</button>
     {view && <section><h2>Shipment timeline</h2><ol>
-      {view.timeline.map((entry, index) => <li key={index}>{labels[entry.kind]}{entry.booking ? ` — ${entry.booking.date}, ${entry.booking.slot} (IST)` : ''}</li>)}
+      {view.timeline.map((entry, index) => <li key={index}>{timelineLabels[entry.kind]}{entry.booking ? ` — ${entry.booking.date}, ${entry.booking.slot} (IST)` : ''}</li>)}
     </ol></section>}
   </main>;
 }

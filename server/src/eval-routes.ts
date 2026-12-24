@@ -72,9 +72,14 @@ export function evalRoutes(service: ReturnType<typeof createEvalService>, ready:
   router.post(['/eval/conversations/:id/messages', '/chat/:id/messages'], gate, bodyParser, async (req, res) => {
     const data = turnBody.safeParse(req.body);
     if (!data.success) { res.status(400).json({ error: 'invalid_request' }); return; }
-    const id = readId(req.params.id, res, isStop(data.data.text));
+    const stop = isStop(data.data.text);
+    const id = readId(req.params.id, res, stop);
     if (!id) return;
-    await bounded(() => service.turn(id, data.data.text, req.path.startsWith('/eval/') ? 'eval' : 'chat'), res);
+    await bounded(async () => {
+      const result = await service.turn(id, data.data.text, req.path.startsWith('/eval/') ? 'eval' : 'chat');
+      if (!stop && result.messages.length && !(await service.botMayReply(id))) return { messages: [] };
+      return result;
+    }, res);
   });
   router.get('/chat/:id', gate, async (req, res) => {
     const id = readId(req.params.id, res);
