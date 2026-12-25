@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** [Dellivery NDR Rescue](https://dellivery-ndr-rescue-nlbh.onrender.com/) supports sandbox reschedule, address correction, prepaid, return and opt-out. P3 adds a sign-in-only [demo ops inbox](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) for a dedicated tenant with synthetic cases. Evaluator routes require the caller’s TMS key only to start, never an ops login.
+**Status:** [P3 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The sign-in-only [demo ops inbox](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) uses a dedicated synthetic tenant. Production smoke checks passed for reschedule, address correction, prepaid, return and opt-out. Evaluator routes require the caller’s TMS key only to start, never an ops login.
 
 ## Configure Atlas
 

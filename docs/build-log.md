@@ -96,14 +96,24 @@ GPT 6.2 Sol built the demo-scoped operator inbox, case detail, notes, version-ch
 
 - `npm ci`, `npm run typecheck`, `npm test` (50 passed), build, app-only Docker smoke, Atlas integration (3 passed), and Playwright (1 passed) all passed. The browser test uses separate operator and customer contexts. It verifies the inbox filters, unauthorized access and cross-origin rejection, evaluator case isolation, version conflict, human takeover with no bot reply/new write, human reply in customer chat, and release. A held fake-TMS booking remained visibly in flight through takeover, finalized exactly once with no autonomous confirmation, and a later human send after STOP returned 409. Metrics verified one contacted/resolved/rescued case; unit tests cover mixed cohorts and median/empty denominators.
 - Live local P1 (with Chromium), P2 (all four readbacks and negative cases) and P2 demo polling regressions passed against fresh disposable TMS tenants with Atlas test. Prepared a separate synthetic production demo cohort on a verified live page; no judge or prior owner demo records touched. Private setup file is Git-ignored; no credentials recorded in this log.
-- Deployment/retest to follow. Scope limits: one synthetic demo operator account and tenant, metrics of retained chats only, in-app messaging only, no P4 pilot accuracy or pricing work.
+- Scope limits: one synthetic demo operator account and tenant, metrics of retained chats only, in-app messaging only, no P4 pilot accuracy or pricing work.
+
+## P3 deployed verification — 2026-12-25, 00:38 and 12:26 IST
+
+Pushed `8f866d1` to the existing private repository. Render deploy `dep-dcmmqkgm7kps73902850` reached `live`; `/readyz` returned 200. Configured only the new synthetic demo/operator settings; existing evaluator and Atlas secrets were unchanged. Before staging, checked the Git tree and browser bundle for configured secrets and demo AWBs; none matched. The password is not deployed (only the salted verifier) and the private local setup file is not tracked.
+
+- `npm run test:e2e:prod` passed in two new Chromium contexts (operator and customer). It verified public unauthenticated rejection, cross-origin rejection, Secure/HttpOnly/SameSite cookie, demo inbox, takeover with no bot reply or queued write, human reply visible in customer chat, release, and logout.
+- Deployed `smoke:p1` and `smoke:p2` both passed on fresh disposable evaluator tenants. Readbacks confirmed the P1 booking and P2 address/prepaid/RTO/STOP; the negative pincode and post-STOP reschedule caused no shipment write.
+- A controlled Render restart produced a new startup log and returned `/readyz` to 200. An existing authenticated session remained valid and the same two demo cases and metrics persisted. The first repeat of the browser test found two historical takeover events and failed on a strict locator, not a service error. Restored only that synthetic walkthrough case to bot ownership, made the assertion safe to repeat, and re-ran in two fresh contexts at 12:26 IST: passed. No customer or operator credentials, case IDs, or message recordings shared.
+
+**Gaps:** The live auth cohort has a single operator account; demo is synthetic and rate limited. No operator inbox for evaluator cases, no external WhatsApp delivery, and no P4 work. On-screen takeover for an already in-flight TMS write and post-STOP human reply rejection were tested locally with Atlas and the held fake TMS; no fault was injected into the live sandbox.
 
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
 - [x] P2 — local checks, live disposable demo poll and production judge-to-TMS smoke verified
-- [ ] P3 — ops workflow and judge UX
+- [x] P3 — ops, metrics, P1/P2 regressions and deployed private-context walkthrough verified
 - [ ] P4 — eval, release and walkthrough
 
 For each session append: date/time IST, changed paths, model/tool use (if any), what the entrant independently reviewed, commands and results, live/redacted evidence, open risks, next action. For each assumption from the specs record `verified`, `changed`, or `still unknown` with a short explanation. Never include bearer, customer text or raw TMS response examples.

@@ -93,6 +93,7 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
   const customer = await browser.newContext(); // Isolated incognito-style profiles, no auth cookies shared.
   const page = await operator.newPage();
   const chat = await customer.newPage();
+  let heldDemoCase: string | undefined;
   try {
     const unauth = await customer.request.get(`${origin}/api/ops/conversations`);
     expect(unauth.status()).toBe(401);
@@ -134,7 +135,8 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     await expect(chat.getByText(/We couldn’t reach you for delivery/)).toBeVisible();
     await page.getByRole('button', { name: 'Take over', exact: true }).click();
     await expect(page.getByText('Owner: Human')).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Human takeover' })).toBeVisible();
+    heldDemoCase = caseId;
+    await expect(page.getByRole('listitem').filter({ hasText: 'Human takeover' }).last()).toBeVisible();
     async function customerSend(text: string) {
       await chat.getByLabel('Your reply').fill(text);
       const result = chat.waitForResponse(response => response.url().endsWith('/messages') && response.request().method() === 'POST');
@@ -145,7 +147,7 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     expect(await silent.json()).toEqual({ messages: [] });
     await page.getByRole('button', { name: 'Refresh case' }).click();
     await expect(page.getByText('No write staged.')).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Please try again tomorrow morning.' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Please try again tomorrow morning.' }).last()).toBeVisible();
     expect(local?.bookings() ?? 0).toBe(0);
     const human = `Synthetic demo: the delivery desk is here to help (${randomUUID().slice(0, 8)}).`;
     await page.getByLabel('Human reply').fill(human);
@@ -155,6 +157,7 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     await expect(chat.getByText(human, { exact: false })).toBeVisible();
     await page.getByRole('button', { name: 'Release to bot' }).click();
     await expect(page.getByText('Owner: Bot')).toBeVisible();
+    heldDemoCase = undefined;
     const bot = await customerSend('Please reply in English');
     expect((await bot.json()).messages[0].text).toMatch(/Please tell me one clear next step/);
 
@@ -198,6 +201,16 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     await expect(page.getByRole('heading', { name: 'Operator sign-in' })).toBeVisible();
     expect((await operator.request.get(`${origin}/api/ops/conversations`)).status()).toBe(401);
   } finally {
+    if (deployed && heldDemoCase) {
+      const path = `${origin}/api/ops/conversations/${heldDemoCase}`;
+      await operator.request.get(path).then(async response => {
+        if (!response.ok()) return;
+        const current = await response.json();
+        if (current.owner === 'human' && current.status !== 'opted_out') {
+          await operator.request.post(`${path}/release`, { headers: { Origin: origin }, data: { version: current.version } });
+        }
+      }).catch(() => {});
+    }
     await Promise.all([operator.close(), customer.close()]);
     await local?.close();
   }
