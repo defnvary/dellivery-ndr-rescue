@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** [P3 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The sign-in-only [demo ops inbox](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) uses a dedicated synthetic tenant. Production smoke checks passed for reschedule, address correction, prepaid, return and opt-out. Evaluator routes require the caller’s TMS key only to start, never an ops login.
+**Status:** [P3 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The sign-in-only [demo ops inbox](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) uses a dedicated synthetic tenant. Production smoke checks passed for reschedule, address correction, prepaid, return and opt-out. Evaluator routes require the caller’s TMS key only to start, never an ops login. The local [P4 pilot report](docs/pilot-report.md) records 95.7% exact match and one remaining STOP miss; the P4 candidate has not replaced the live demo.
 
 ## Configure Atlas
 
@@ -84,4 +84,4 @@ For a fresh deployment use `node scripts/p3-prepare-demo.ts https://<approved-ho
 - [`PLAN.md`](PLAN.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) — milestone boundaries and shipped design.
 - [`docs/tms-and-api.md`](docs/tms-and-api.md) — redacted live contracts and judge API.
 - [`docs/agent-policy.md`](docs/agent-policy.md), [`docs/discovery.md`](docs/discovery.md), and [`docs/test-plan.md`](docs/test-plan.md) — behavior, pilot scope, and acceptance cases.
-- [`docs/build-log.md`](docs/build-log.md) and [`docs/release-and-walkthrough.md`](docs/release-and-walkthrough.md) — evidence, AI usage, and release checklist.
+- [`docs/pilot-report.md`](docs/pilot-report.md), [`docs/build-log.md`](docs/build-log.md), and [`docs/release-and-walkthrough.md`](docs/release-and-walkthrough.md) — pilot scores, verification evidence, and release checklist.
