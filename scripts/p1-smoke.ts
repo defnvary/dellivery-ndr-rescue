@@ -65,6 +65,27 @@ try {
   const start = z.strictObject({ conversation_id: z.string().regex(/^[A-Za-z0-9_-]{43}$/), messages: z.array(z.strictObject({ text: z.string() })).length(1) })
     .parse(await json('/api/eval/conversations', { awb, tms_api_key: key }));
   assert.match(start.messages[0].text, /couldn’t reach/i);
+  if (process.env.P1_OPS_SCOPE_CHECK === 'true' && !app) {
+    step = 'verify demo credential cannot access the real evaluator conversation';
+    const login = await fetch(`${origin}/api/ops/login`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: process.env.OPS_DEMO_EMAIL, password: process.env.OPS_DEMO_PASSWORD }), signal: AbortSignal.timeout(8000) });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(cookie);
+    try {
+      const noSession = await fetch(`${origin}/api/ops/conversations`, { signal: AbortSignal.timeout(8000) });
+      assert.equal(noSession.status, 401);
+      const privateCase = await fetch(`${origin}/api/ops/conversations/${start.conversation_id}`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(8000) });
+      assert.equal(privateCase.status, 404);
+      const listed = await fetch(`${origin}/api/ops/conversations`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(8000) });
+      assert.equal(listed.status, 200);
+      const rows = z.object({ rows: z.array(z.object({ id: z.string() })) }).parse(await listed.json());
+      assert.ok(rows.rows.every(row => row.id !== start.conversation_id));
+      console.log('Deployed isolation: no-session inbox 401; synthetic operator inbox excludes evaluator case and its detail returns 404.');
+    } finally {
+      await fetch(`${origin}/api/ops/logout`, { method: 'POST', headers: { Cookie: cookie, Origin: origin }, signal: AbortSignal.timeout(5000) });
+    }
+  }
   const chatUrl = `${origin}/#chat=${start.conversation_id}`;
   step = 'verify the opening renders in the customer browser';
   await checkBrowser(chatUrl, /We couldn’t reach you for delivery/);

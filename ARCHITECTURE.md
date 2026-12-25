@@ -30,6 +30,12 @@
 - Ownership is independent of workflow status. Takeover uses the customer guard and case version to remove reminders/proposals and cancel only a queued command. The dispatcher checks ownership before TMS I/O; a write already in flight can still finalize with its existing lease, but no autonomous confirmation is sent under human ownership. Release does not recreate reminders or clear suppression. Stale versions are rejected; STOP and human replies share the same transactional guard.
 - Metrics use unique, retained demo NDR cases filtered by brand and opening period; other filters only change the inbox. Durable opening/first-resolution timestamps and history determine contacted, resolved (including explicit human resolution), rescued, and median. Recovery commands count at most once per case and are not delivered shipments.
 
+## P4 release-candidate policy and offline replay
+
+Natural-language suggestions stage dated proposals; only a clear instruction or a later affirmative bound to that proposal authorizes a write. Corrections preserve literal address fields and may use the known NDR city if the customer did not supply a replacement. A malformed PIN is refused locally; a six-digit PIN still needs positive TMS validation. STOP recognizes direct no-contact phrasing, while a quoted or negated mention does not latch suppression.
+
+The private pilot runner injects a fake TMS and fixed business clock into the production conversation service, but uses the real Atlas test aggregate and command ledger. Fixture IDs are replaced with run-scoped synthetic shipment/key identifiers; raw turns are never logged. A fixed stratified split separates development diagnostics from the held-out result. The runner cleans up its temporary Atlas test records; it does not mutate the production demo or open a live TMS connection.
+
 ## Target design
 
 The diagram and separate-collection table below describe the broader architecture. P3 still embeds the conversation, command, transcript, and timeline in one Mongo document.

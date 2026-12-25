@@ -120,8 +120,8 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     }, { timeout: 35_000 }).toBe(1);
     await page.getByLabel('Failure reason').selectOption('CUSTOMER_NOT_REACHABLE');
     await page.getByLabel('Language').selectOption('en');
-    await page.getByRole('combobox', { name: /^Status/ }).selectOption('active');
     if (local) {
+      await page.getByRole('combobox', { name: /^Status/ }).selectOption('active');
       await page.getByRole('combobox', { name: /^Brand/ }).selectOption('Synthetic Bakery');
       await page.getByLabel('Case age').selectOption('under_hour');
     }
@@ -131,6 +131,8 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     const href = await page.getByRole('link', { name: 'Open customer chat' }).getAttribute('href');
     if (!href) throw new Error('Missing private chat link');
     const caseId = href.split('=')[1];
+    const opsCase = `${origin}/api/ops/conversations/${caseId}`;
+    const prior = await operator.request.get(opsCase).then(response => response.json());
     await chat.goto(`${origin}${href}`);
     await expect(chat.getByText(/We couldn’t reach you for delivery/)).toBeVisible();
     await page.getByRole('button', { name: 'Take over', exact: true }).click();
@@ -146,7 +148,9 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     const silent = await customerSend('Please try again tomorrow morning.');
     expect(await silent.json()).toEqual({ messages: [] });
     await page.getByRole('button', { name: 'Refresh case' }).click();
-    await expect(page.getByText('No write staged.')).toBeVisible();
+    const during = await operator.request.get(opsCase).then(response => response.json());
+    expect(during.command).toEqual(prior.command);
+    if (local) await expect(page.getByText('No write staged.')).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Please try again tomorrow morning.' }).last()).toBeVisible();
     expect(local?.bookings() ?? 0).toBe(0);
     const human = `Synthetic demo: the delivery desk is here to help (${randomUUID().slice(0, 8)}).`;
@@ -159,7 +163,9 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     await expect(page.getByText('Owner: Bot')).toBeVisible();
     heldDemoCase = undefined;
     const bot = await customerSend('Please reply in English');
-    expect((await bot.json()).messages[0].text).toMatch(/Please tell me one clear next step/);
+    expect((await bot.json()).messages[0].text).toMatch(prior.command?.state === 'committed'
+      ? /scheduled for|accepted/ : /Please tell me one clear next step/);
+    expect((await operator.request.get(opsCase).then(response => response.json())).command).toEqual(prior.command);
 
     if (local) {
       // A stale version and wrong origin cannot write even with a valid operator cookie.

@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ClientSession, Db, Filter, UpdateFilter } from 'mongodb';
 import type { evaluatorSecrets, SealedKey } from './eval-secrets.ts';
 import type { createEvalTms, NdrRow } from './eval-tms.ts';
-import { accepted, classifyLanguage, decide, isStop, languageOf, openingFor, say, type Action, type Effect, type Language, type Proposal, type Decision } from './policy.ts';
+import { accepted, classifyLanguage, decide, isStop, languageOf, openingFor, say, slotLabel, type Action, type Effect, type Language, type Proposal, type Decision } from './policy.ts';
 import type { Booking } from './reschedule.ts';
 import { backoff, retryable, TmsDispatchCanceled, TmsError } from './tms.ts';
 
@@ -18,7 +18,7 @@ type Conversation = { _id: string; space: string; scope: string; caseHash: strin
   messages: Message[]; timeline: TimelineEvent[]; command?: Command; stopCommand?: Command;
   kind?: 'eval' | 'demo'; identity?: string; reason?: string; lang?: Language; initialLang?: Language; version?: number; proposal?: Proposal;
   redirected?: boolean; lifecycle?: 'active' | 'needs_ops' | 'closed' | 'stopped'; job?: { kind: 'reminder' | 'handoff'; dueAt: Date };
-  owner?: 'bot' | 'human'; brand?: string; firstContactAt?: Date; resolvedAt?: Date; notes?: { at: Date; text: string }[];
+  owner?: 'bot' | 'human'; brand?: string; knownCity?: string; firstContactAt?: Date; resolvedAt?: Date; notes?: { at: Date; text: string }[];
 };
 type Guard = { _id: string; fence: number; stopped?: boolean };
 
@@ -62,7 +62,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
   };
   const identityOf = (row: Conversation) => row.identity ?? identityFor(row.scope, row.awb ?? row.caseHash);
   const isSuppressed = async (row: Conversation) => row.lifecycle === 'stopped' || !!(await guards.findOne({ _id: identityOf(row), stopped: true }));
-  function readQuery(id: string): Filter<Conversation> { return { _id: id, space: secrets.space, expiresAt: { $gt: new Date() } }; }
+  function readQuery(id: string): Filter<Conversation> { return { _id: id, space: secrets.space, expiresAt: { $gt: now() } }; }
   async function find(id: string, audience?: 'eval' | 'chat') {
     const row = await conversations.findOne({ ...readQuery(id), ...(audience === 'eval' ? { kind: { $ne: 'demo' } } : {}) });
     if (!row) throw new EvalError(404, 'conversation_not_found');
@@ -87,7 +87,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     const previous = await conversations.findOne(query);
     if (previous) {
       if (previous.space !== secrets.space) throw new EvalError(503, 'conversation_unavailable');
-      if (previous.expiresAt <= new Date()) throw new EvalError(410, 'conversation_expired');
+      if (previous.expiresAt <= now()) throw new EvalError(410, 'conversation_expired');
       return { conversation_id: previous._id, ...(await isSuppressed(previous) || previous.lifecycle === 'closed' || previous.lifecycle === 'needs_ops' || previous.owner === 'human' || previous.resolvedAt ? silence
         : reply(openingFor(previous.reason ?? ndr.reason_code, previous.initialLang ?? 'en'))) };
     }
@@ -98,7 +98,8 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     const lang = languageOf(ndr.customer?.preferred_language);
     const text = openingFor(ndr.reason_code, lang);
     const fresh: Conversation = { _id: id, space: secrets.space, ...query, kind: channel, identity, awb: ndr.awb, reason: ndr.reason_code, lang, initialLang: lang, version: 0,
-      credential: secrets.seal(key, scope, id), lifecycle: 'active', owner: 'bot', brand: ndr.brand || 'Unspecified', firstContactAt: at, job: { kind: 'reminder', dueAt: new Date(at.getTime() + reminderMs) },
+      credential: secrets.seal(key, scope, id), lifecycle: 'active', owner: 'bot', brand: ndr.brand || 'Unspecified',
+      ...(ndr.address?.city ? { knownCity: ndr.address.city } : {}), firstContactAt: at, job: { kind: 'reminder', dueAt: new Date(at.getTime() + reminderMs) },
       expiresAt: new Date(at.getTime() + retentionDays * 86_400_000), messages: [agent(text)], timeline: [{ at, kind: 'opened' }] };
     return guarded(identity, async (session, suppressed) => {
       if (suppressed) throw new EvalError(404, 'ndr_not_found');
@@ -231,7 +232,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       if (!acknowledged) return silence;
     }
     const proposal = row.proposal;
-    let decision: Decision = preference ? { copy: 'clarify' } : decide(text, lang, row.reason ?? 'CUSTOMER_NOT_REACHABLE', proposal, !!row.redirected, now());
+    let decision: Decision = preference ? { copy: 'clarify' } : decide(text, lang, row.reason ?? 'CUSTOMER_NOT_REACHABLE', proposal, !!row.redirected, now(), row.knownCity);
     if (row.command && row.command.state !== 'canceled') {
       const effect = effectOf(row.command);
       const repeatBooking = 'effect' in decision && decision.effect.action === 'reattempt' && effect.action === 'reattempt' &&
@@ -279,7 +280,9 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     }
     if (!('copy' in decision)) throw new EvalError(503, 'conversation_unavailable');
     const info = decision;
-    const message = say(info.copy, lang);
+    const message = info.proposal?.kind === 'slot'
+      ? `${info.proposal.booking.date} · ${slotLabel(info.proposal.booking.slot, lang)} (IST). ${say(info.copy, lang)}`
+      : say(info.copy, lang);
     const saved = await guarded(identity, async (session, suppressed) => {
       if (suppressed) return false;
       const result = await conversations.updateOne(query, {
@@ -426,7 +429,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     async recover() {
       const instant = new Date();
       for (const field of ['stopCommand', 'command'] as const) {
-        const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant }, ...(field === 'command' ? { owner: { $ne: 'human' } } : {}),
+        const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: now() }, ...(field === 'command' ? { owner: { $ne: 'human' } } : {}),
           $or: [
             { [`${field}.state`]: 'queued', [`${field}.dueAt`]: { $lte: new Date(instant.getTime() - (field === 'command' ? 1000 : 0)) } },
             { [`${field}.state`]: { $in: ['in_flight', 'unknown'] }, [`${field}.dueAt`]: { $lte: instant } },
@@ -450,7 +453,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       const cutoff = new Date(Date.now() - leaseMs);
       const rows = await conversations.find({ expiresAt: { $lte: cutoff }, credential: { $exists: true } }, { projection: { _id: 1 } }).limit(50).toArray();
       if (rows.length) await conversations.updateMany({ _id: { $in: rows.map(row => row._id) }, expiresAt: { $lte: cutoff } },
-        { $unset: { awb: '', credential: '', command: '', stopCommand: '', proposal: '', job: '', identity: '', notes: '' }, $set: { messages: [], timeline: [] } });
+        { $unset: { awb: '', credential: '', command: '', stopCommand: '', proposal: '', job: '', identity: '', notes: '', knownCity: '' }, $set: { messages: [], timeline: [] } });
     },
   };
 }

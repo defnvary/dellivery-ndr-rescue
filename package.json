@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:integration": "node --env-file-if-exists=.env.test --test scripts/mongo.integration.ts scripts/p1.integration.ts scripts/p2.integration.ts",
-    "eval:pilot": "node --env-file-if-exists=.env scripts/pilot.ts",
+    "eval:pilot": "node --env-file-if-exists=.env --env-file-if-exists=.env.test scripts/pilot.ts",
     "smoke:tms": "node scripts/tms-probe.ts",
     "smoke:p1": "node --env-file-if-exists=.env.test scripts/p1-smoke.ts",
     "smoke:p2": "node --env-file-if-exists=.env.test scripts/p2-smoke.ts",

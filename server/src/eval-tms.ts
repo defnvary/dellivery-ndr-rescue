@@ -10,6 +10,7 @@ export const keySchema = z.string().regex(/^[\x21-\x7e]{1,1024}$/);
 const baseNdr = z.object({ ndr_id: z.string().min(1).max(128), awb: awbSchema, status: z.enum(['open', 'closed']).optional(),
   reason_code: z.string().max(80), brand: z.string().trim().max(100).optional(), attempted_at: z.string().max(64).refine(value => Number.isFinite(Date.parse(value))),
   customer: z.object({ phone: z.string().max(80).nullish(), preferred_language: z.string().max(35).nullish() }).nullish(),
+  address: z.object({ city: z.string().trim().min(2).max(100).nullish() }).nullish(),
 });
 export type NdrRow = z.infer<typeof baseNdr>;
 const ndr = baseNdr.required({ status: true });
