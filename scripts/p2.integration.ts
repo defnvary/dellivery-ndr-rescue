@@ -32,7 +32,8 @@ test('P2 actions, multilingual state, durable reminders, STOP races, privacy, an
   const stopStarted = Promise.withResolvers<void>();
   const releaseOptOut = Promise.withResolvers<void>();
   let shouldFailPage2 = true;
-  let current = new Date();
+  // A virtual historical business date must not expire newly created Atlas credentials/transcripts.
+  let current = new Date(Date.now() - 14 * 86_400_000);
   const now = () => new Date(current);
   function ndr(label: string, reason = 'CUSTOMER_NOT_REACHABLE', phone?: string, language = 'en', demo = false) {
     const awb = `SYNTH-${label}-${id}`;
@@ -102,6 +103,8 @@ test('P2 actions, multilingual state, durable reminders, STOP races, privacy, an
     await cases.createIndex({ scope: 1, caseHash: 1 }, { unique: true, name: 'unique_eval_case' });
     const row = ndr('address', 'ADDRESS_ISSUE');
     const fix = await begin(row);
+    await app.redactExpired();
+    assert.deepEqual(await chatEvents(fix), ['opened']);
     const none = () => writes.filter(write => write.awb === row.awb).length;
     assert.match((await app.turn(fix, `${canary} Unit 4 Sample Lane; Synthetic Gate; Test City; 000000`)).messages[0].text, /isn’t serviceable/);
     assert.equal(none(), 0);

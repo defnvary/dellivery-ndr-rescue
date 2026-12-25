@@ -62,7 +62,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
   };
   const identityOf = (row: Conversation) => row.identity ?? identityFor(row.scope, row.awb ?? row.caseHash);
   const isSuppressed = async (row: Conversation) => row.lifecycle === 'stopped' || !!(await guards.findOne({ _id: identityOf(row), stopped: true }));
-  function readQuery(id: string): Filter<Conversation> { return { _id: id, space: secrets.space, expiresAt: { $gt: now() } }; }
+  function readQuery(id: string): Filter<Conversation> { return { _id: id, space: secrets.space, expiresAt: { $gt: new Date() } }; }
   async function find(id: string, audience?: 'eval' | 'chat') {
     const row = await conversations.findOne({ ...readQuery(id), ...(audience === 'eval' ? { kind: { $ne: 'demo' } } : {}) });
     if (!row) throw new EvalError(404, 'conversation_not_found');
@@ -87,7 +87,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     const previous = await conversations.findOne(query);
     if (previous) {
       if (previous.space !== secrets.space) throw new EvalError(503, 'conversation_unavailable');
-      if (previous.expiresAt <= now()) throw new EvalError(410, 'conversation_expired');
+      if (previous.expiresAt <= new Date()) throw new EvalError(410, 'conversation_expired');
       return { conversation_id: previous._id, ...(await isSuppressed(previous) || previous.lifecycle === 'closed' || previous.lifecycle === 'needs_ops' || previous.owner === 'human' || previous.resolvedAt ? silence
         : reply(openingFor(previous.reason ?? ndr.reason_code, previous.initialLang ?? 'en'))) };
     }
@@ -100,7 +100,8 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     const fresh: Conversation = { _id: id, space: secrets.space, ...query, kind: channel, identity, awb: ndr.awb, reason: ndr.reason_code, lang, initialLang: lang, version: 0,
       credential: secrets.seal(key, scope, id), lifecycle: 'active', owner: 'bot', brand: ndr.brand || 'Unspecified',
       ...(ndr.address?.city ? { knownCity: ndr.address.city } : {}), firstContactAt: at, job: { kind: 'reminder', dueAt: new Date(at.getTime() + reminderMs) },
-      expiresAt: new Date(at.getTime() + retentionDays * 86_400_000), messages: [agent(text)], timeline: [{ at, kind: 'opened' }] };
+      // Credential retention is wall-clock security state, not part of the simulated IST business clock.
+      expiresAt: new Date(Date.now() + retentionDays * 86_400_000), messages: [agent(text)], timeline: [{ at, kind: 'opened' }] };
     return guarded(identity, async (session, suppressed) => {
       if (suppressed) throw new EvalError(404, 'ndr_not_found');
       const row = await conversations.findOneAndUpdate(query, { $setOnInsert: fresh }, { upsert: true, returnDocument: 'after', session });
@@ -303,7 +304,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
 
   async function recoverJobs() {
     const instant = now();
-    const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant }, ...bot, 'job.dueAt': { $lte: instant } }).sort({ 'job.dueAt': 1 }).limit(10).toArray();
+    const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: new Date() }, ...bot, 'job.dueAt': { $lte: instant } }).sort({ 'job.dueAt': 1 }).limit(10).toArray();
     for (const row of rows) {
       if (!row.job) continue;
       const { kind: job, dueAt } = row.job;
@@ -430,7 +431,7 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
     async recover() {
       const instant = new Date();
       for (const field of ['stopCommand', 'command'] as const) {
-        const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: now() }, ...(field === 'command' ? { owner: { $ne: 'human' } } : {}),
+        const rows = await conversations.find({ space: secrets.space, expiresAt: { $gt: instant }, ...(field === 'command' ? { owner: { $ne: 'human' } } : {}),
           $or: [
             { [`${field}.state`]: 'queued', [`${field}.dueAt`]: { $lte: new Date(instant.getTime() - (field === 'command' ? 1000 : 0)) } },
             { [`${field}.state`]: { $in: ['in_flight', 'unknown'] }, [`${field}.dueAt`]: { $lte: instant } },

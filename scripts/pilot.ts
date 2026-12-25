@@ -211,7 +211,11 @@ async function replay(rows: Fixture[], holdout: Set<string>, mode: string) {
     for (let i = 0; i < 5; i++) await service.recoverJobs();
     const results = (await cases.find({ space: secrets.space }, { projection: { timeline: 1, identity: 1 } }).toArray());
     const timeline = new Map(results.map(row => [row._id, row.timeline.map(event => event.kind)]));
-    const score = traces.map(trace => ({ trace, outcome: grade(trace, timeline.get(trace.id ?? '') ?? []) }));
+    const score = traces.map(trace => {
+      const events = timeline.get(trace.id ?? '') ?? [];
+      if (!events.includes('opened')) trace.error = true; // Detect a storage failure, not an intent miss.
+      return { trace, outcome: grade(trace, events) };
+    });
     const summary = (filter: (trace: Trace) => boolean) => {
       const data = score.filter(row => filter(row.trace));
       const outcomes = data.map(x => x.outcome);
