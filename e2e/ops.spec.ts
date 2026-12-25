@@ -194,8 +194,8 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
       expect(local.bookings()).toBe(1);
       const stopped = await customer.request.post(`${origin}/api/chat/${caseId}/messages`, { data: { text: 'STOP' } });
       expect((await stopped.json()).messages).toHaveLength(1);
-      const fresh = await operator.request.get(path).then(response => response.json());
-      const afterStop = await operator.request.post(`${path}/messages`, { headers: { Origin: origin }, data: { version: fresh.version, text: 'This must not be sent' } });
+      // Opt-out reconciliation can advance the version while a human has an old case tab open; STOP must win in either case.
+      const afterStop = await operator.request.post(`${path}/messages`, { headers: { Origin: origin }, data: { version: final.version, text: 'This must not be sent' } });
       expect(afterStop.status()).toBe(409);
       expect(await afterStop.json()).toEqual({ error: 'messages_suppressed' });
       await page.getByRole('button', { name: 'Refresh case' }).click();

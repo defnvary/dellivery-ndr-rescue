@@ -8,6 +8,13 @@
 4. Scan tracked files and Git history for keys (sandbox/model/database/session), real PII, raw pilot data, cleartext high-privilege passwords and generated output. If leaked, rotate and remove from history before making public. Ensure a genuine public repo created after brief unlock; keep regular real commits, never backdate. Validate `README.md`, `.env.example`, `ARCHITECTURE.md`, and `docs/discovery.md` in final tree. Report known gaps honestly.
 5. Entrant opens both URLs unauthenticated, checks URLs and 3-line statement, then submits before Sun 27 Dec 23:59 IST. Links lock; monitor health through Jan 31. No claim of passing a hidden test unless independently observed.
 
+## P4 execution status — 25 Dec
+
+- **Live build checked:** Render `8f866d1`, one Docker instance. Public readiness and exact judge POSTs passed on disposable tenants. Direct TMS GET independently confirmed the scheduled reattempt and all P2 recovery/safety outcomes. No production demo shipment mutation was used to prove a booking.
+- **Private-context judge demo:** Use the synthetic login handoff in [`README.md`](../README.md). A fresh incognito-style operator context used only the handoff fields; a separate customer context followed the walkthrough. Existing write state stayed unchanged. An unauthenticated inbox request returned 401, and that operator could not list or access the live evaluator smoke's case (`404` on detail).
+- **Owner gates still open:** Render reports `free`, which [can spin down after 15 idle minutes](https://render.com/docs/free#spinning-down-on-idle). Approve an always-on service and verify it remains available through Jan 31. The linked repo is private; only the owner can decide whether/when to make it public and submit. The P4 candidate is local to avoid changing the release target before these approvals. After deciding to ship it, deploy the tested candidate, repeat the disposable/independent readback and judge handoff walkthrough, and submit yourself if appropriate.
+- Do not publish the private judge handoff, actual bearer values, and neither production nor test Atlas secrets. Preserve commit/evidence history without copying raw pilot data or recordings of credentials.
+
 ## Demonstration path (3–4 minutes)
 
 1. Review ops queue, select a synthetic unreachable customer, point out failure reason and latency.

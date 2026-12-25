@@ -367,8 +367,9 @@ export function createEvalService({ db, tms, secrets, retentionDays = 7, now = (
       await guarded(identityOf(row), async (session, suppressed) => {
         const current = await conversations.findOne({ ...demoQuery(), _id: id }, { session });
         if (!current) throw new EvalError(404, 'conversation_not_found');
-        if ((current.version ?? 0) !== version) throw new EvalError(409, 'stale_case');
+        // STOP is authoritative even if reconciliation advanced the case version since the operator last loaded it.
         if ((suppressed || current.lifecycle === 'stopped') && action !== 'notes') throw new EvalError(409, 'messages_suppressed');
+        if ((current.version ?? 0) !== version) throw new EvalError(409, 'stale_case');
         const human = current.owner === 'human';
         if (action === 'takeover' && (human || current.lifecycle === 'closed')) throw new EvalError(409, 'cannot_take_over');
         if (['release', 'messages', 'resolve'].includes(action) && !human) throw new EvalError(409, 'human_ownership_required');
