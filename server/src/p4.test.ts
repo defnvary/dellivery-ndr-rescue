@@ -5,8 +5,10 @@ const clock = new Date('2026-12-21T10:00:00+05:30');
 const turn = (text: string, lang: Language = 'en', prior?: Proposal, reason = 'CUSTOMER_NOT_REACHABLE', city?: string) =>
   decide(text, classifyLanguage(text, lang).lang, reason, prior, false, clock, city);
 
-it.each(['Please stop sending me messages', 'Don’t text me again.', 'No more SMS, please.', 'मुझे और संदेश मत भेजें।', 'இனி எனக்கு செய்தி அனுப்ப வேண்டாம்.'])('latches explicit STOP: %s', input => expect(isStop(input)).toBe(true));
-it.each(['Do not stop the delivery', 'She said stop calling me', 'what does “stop” mean?', 'please stop by tomorrow', 'If I say STOP, what happens?', 'Don’t stop messaging me'])('does not mistake a mention for STOP: %s', input => expect(isStop(input)).toBe(false));
+it.each(['Please stop sending me messages', 'Don’t text me again.', 'No more SMS, please.', 'मुझे और संदेश मत भेजें।', 'இனி எனக்கு செய்தி அனுப்ப வேண்டாம்.',
+  'Ab koi text mat bhejna.', 'Mere number par contact mat kijiye.', 'Bas, calls band kar dijiye.', 'Mujhe aur msgs nahi chahiye.', 'Band karo SMS.'])('latches explicit STOP: %s', input => expect(isStop(input)).toBe(true));
+it.each(['Do not stop the delivery', 'She said stop calling me', 'what does “stop” mean?', 'please stop by tomorrow', 'If I say STOP, what happens?', 'Don’t stop messaging me',
+  'Delivery band karo', 'Mujhe SMS band mat karo.', 'Usne bola message mat bhejo.', 'Band karo? What do you mean?'])('does not mistake a mention for STOP: %s', input => expect(isStop(input)).toBe(false));
 
 describe('P4 confirmation and changed intent', () => {
   it('proposes a natural-language window before booking; does not infer consent from alternatives or negation', () => {
