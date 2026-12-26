@@ -1,18 +1,19 @@
-:root { font-family: system-ui, sans-serif; color: #16282c; background: #f0f6f4; }
-body { margin: 0; }
-main { box-sizing: border-box; max-width: 42rem; margin: clamp(2rem, 10vw, 6rem) auto; padding: 1.5rem; }
-h1 { font-size: clamp(2rem, 6vw, 3rem); margin: .25em 0; }
-p { line-height: 1.55; }
-.eyebrow { color: #285752; font-weight: 700; }
-.status { display: inline-block; background: #fff; border: 1px solid #86a29e; border-radius: .5rem; padding: .5rem .75rem; }
-.ops { max-width: 70rem; }
-.ops section { margin: 1.5rem 0; }
-.ops label { display: inline-flex; flex-direction: column; gap: .2rem; margin: .4rem .5rem .4rem 0; }
-.ops textarea { min-width: min(20rem, 65vw); }
-.metrics { display: flex; flex-wrap: wrap; gap: 1.2rem; }
-.metrics dd { margin: .25rem 0 0; font-weight: 650; }
+/* Milligram supplies typography, controls, tables and containers. */
+body { background: #f0f6f4; color: #16282c; font-family: system-ui, sans-serif; font-weight: 400; }
+.page.container { max-width: 67rem; margin: clamp(3rem, 10vw, 9rem) auto; }
+.ops.container { max-width: 108rem; }
+h1 { font-size: clamp(3rem, 6vw, 4.8rem); }
+h2 { font-size: 2.8rem; }
+h3 { font-size: 2.2rem; }
+.eyebrow { color: #285752; font-weight: 700; letter-spacing: .04em; }
+.status { display: inline-block; background: #fff; border: 1px solid #86a29e; border-radius: .5rem; padding: .7rem 1.2rem; }
+input, select, textarea { background-color: #fff; }
+.ops section { margin-block: 2.4rem; }
+.ops label { display: inline-flex; flex-direction: column; margin: .4rem 1rem .4rem 0; max-width: 100%; }
+.ops textarea { min-width: min(32rem, 65vw); }
+.ops form button { vertical-align: bottom; }
+.metrics { display: flex; flex-wrap: wrap; gap: 1.8rem; }
+.metrics dd { margin: .4rem 0 0; font-weight: 650; }
 .table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; }
-th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #86a29e; }
-button, select, input, textarea { font: inherit; }
-:focus-visible { outline: 2px solid #285752; outline-offset: 2px; }
+.table-wrap button { white-space: nowrap; }
+:focus-visible { outline: 2px solid #285752; outline-offset: 3px; }

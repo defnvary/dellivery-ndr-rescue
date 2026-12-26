@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@dellivery/shared": "0.0.0",
+    "milligram": "1.4.1",
+    "normalize.css": "8.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

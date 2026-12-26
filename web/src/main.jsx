@@ -2,8 +2,11 @@ import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readinessSchema } from '@dellivery/shared';
 import { Chat } from './chat.jsx';
-const Ops = lazy(() => import('./ops.jsx').then(module => ({ default: module.Ops })));
+import 'normalize.css/normalize.css';
+import 'milligram/dist/milligram.min.css';
 import './style.css';
+
+const Ops = lazy(() => import('./ops.jsx').then(module => ({ default: module.Ops })));
 
 function App() {
   const [status, setStatus] = useState('Checking service…');
@@ -27,7 +30,7 @@ function App() {
     return () => controller.abort();
   }, []);
   return (
-    <main>
+    <main className="container page">
       <p className="eyebrow">Sandbox · Delivery support</p>
       <h1>Dellivery NDR Rescue</h1>
       <p>Open a conversation with the private chat link for your shipment, or <a href="/ops">sign in to the synthetic demo inbox</a>.</p>

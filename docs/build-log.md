@@ -135,6 +135,14 @@ With the owner's approval to deploy ahead of the hosting upgrade, pushed only te
 - The first deployed P2 smoke stopped after the negative pincode check, during address correction/confirmation; failure cause was not established. A new disposable-tenant run passed address, prepaid, RTO and STOP with independent TMS readback; the negative pincode left the address unchanged. A separate deployed Hinglish probe passed: an unrelated “stop by tomorrow” did not opt out; an explicit stop-sending request returned one acknowledgment; a later booking request and repeated STOP returned no replies. TMS independently showed one opt-out event and no reattempt. Fault injection remained local.
 - The incognito Playwright walkthrough passed using the private judge handoff and fresh operator/customer Chromium contexts. The deployed code, demo tenant settings, credentials, and repo visibility were not changed during verification. No publication or submission. Owner follow-up: upgrade the service to always-on and confirm availability through Jan 31.
 
+## Feature freeze verification — 2026-12-26, 22:54 IST
+
+No application code, environment settings or deployment changed. Render still reported **`6933780f14fc2a07ef1928e494a40a3e24aa5adb`** live (`dep-dcntn56q1p3s73ccnbvg`); public HTTPS `/readyz` returned 200.
+
+- **Live address correction: 3/3 passed**, each with a new disposable TMS tenant, a fresh synthetic address-issue shipment and a distinct synthetic address. Each run independently checked that an unserviceable pincode left the TMS address unchanged, the app asked for consent on a serviceable replacement, and the confirmed write matched `line1`, `landmark`, `city`, and `pincode` exactly via direct TMS shipment GET. Each produced one `ADDRESS_UPDATED`, no new attempt, and status `NDR`. Run 2's first independent GET returned HTTP 500; one retry of that GET succeeded. The earlier address-confirmation failure did not recur and **its cause remains unknown**.
+- **Judge access:** Playwright passed in fresh isolated Chromium contexts using only the ignored private judge handoff. Cleared inherited login values before starting; `.env.ops` was not loaded. Sign-in, takeover, bot silence, human reply, release and sign-out passed. No shared demo shipment write was made.
+- **Pre-publication scan:** Gitleaks (redacted) returned no findings in the tracked worktree or Git history. A second scan of 68 tracked files, 173 history/reflog blobs and the built browser assets found no configured secret values, tracked private paths, matches to 300 raw pilot rows or 75 distinct long pilot turns, or exact copies of the private pilot artifacts. The private handoff and raw pilot files remain ignored. Repo visibility and submission remain owner-only.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified

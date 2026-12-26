@@ -107,7 +107,7 @@ export function Ops() {
   }
   const m = inbox?.metrics;
   const stopped = detail?.status === 'opted_out';
-  return <main className="ops">
+  return <main className="container page ops">
     <a href="/">Dellivery NDR Rescue</a>
     <h1>Delivery ops</h1>
     <p>Synthetic demo tenant only. Evaluator cases are not shown.</p>
@@ -121,8 +121,8 @@ export function Ops() {
     </form>}
     <p role="status">{feedback}</p>
     {mode === 'inbox' && inbox && <>
-      <button disabled={busy} onClick={() => { void logout(); }}>Sign out</button>{' '}
-      <button disabled={busy} onClick={() => { void reload().catch(report); }}>Refresh inbox</button>
+      <button className="button-outline" disabled={busy} onClick={() => { void logout(); }}>Sign out</button>{' '}
+      <button className="button-outline" disabled={busy} onClick={() => { void reload().catch(report); }}>Refresh inbox</button>
       <section aria-label="Demo cohort metrics">
         <h2>Demo cohort metrics</h2>
         <p>Metrics use brand and opening-period filters only. Contacted means chat initiated, not message delivered.</p>
@@ -144,7 +144,7 @@ export function Ops() {
           <label>Opening period <select value={filters.window} onChange={event => filter('window', event.target.value)}><option value="all">All retained</option><option value="day">Last 24 hours</option><option value="week">Last 7 days</option></select></label>
         </div>
         {!inbox.rows.length ? <p>No cases match.</p> : <div className="table-wrap"><table><thead><tr><th>Case</th><th>Brand</th><th>Reason</th><th>Language</th><th>Status</th><th>Owner</th><th>Age</th></tr></thead><tbody>
-          {inbox.rows.map(row => <tr key={row.id}><td><button disabled={busy} onClick={() => { void show(row.id); }}>Open case {row.id.slice(-5)}</button></td><td>{row.brand}</td><td>{row.reason}</td>
+          {inbox.rows.map(row => <tr key={row.id}><td><button className="button-outline" disabled={busy} onClick={() => { void show(row.id); }}>Open case {row.id.slice(-5)}</button></td><td>{row.brand}</td><td>{row.reason}</td>
             <td>{languageLabels[row.lang]}</td><td>{statuses[row.status]}</td><td>{row.owner === 'human' ? 'Human' : 'Bot'}</td><td>{row.ageMinutes === null ? '—' : `${row.ageMinutes} min`}</td></tr>)}
         </tbody></table></div>}
         {inbox.total > inbox.pageSize && <p><button onClick={() => filter('page', String(inbox.page - 1))} disabled={inbox.page <= 1}>Previous</button> Page {inbox.page}{' '}
@@ -155,7 +155,7 @@ export function Ops() {
         <p>{detail.brand} · {detail.reason} · {statuses[detail.status]}</p>
         <p>Owner: {detail.owner === 'human' ? 'Human' : 'Bot'}</p>
         <a href={`/#chat=${detail.id}`} target="_blank" rel="noreferrer">Open customer chat</a>{' '}
-        <button disabled={busy} onClick={() => { void show(detail.id); }}>Refresh case</button>
+        <button className="button-outline" disabled={busy} onClick={() => { void show(detail.id); }}>Refresh case</button>
         <h3>TMS write</h3>
         {[detail.command, detail.optOut].some(Boolean) ? <ul>{[detail.command, detail.optOut].map(command => command && <li key={command.action}>
           {actions[/** @type {keyof typeof actions} */ (command.action)] ?? command.action}: {writeState[command.state]} · {command.attempts} attempts

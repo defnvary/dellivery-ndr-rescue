@@ -53,7 +53,7 @@ export function Chat({ id }) {
     finally { setBusy(false); }
   }
 
-  return <main>
+  return <main className="container page">
     <h1>Delivery support</h1>
     <div aria-live="polite">
       {view?.messages.map((message, index) => <p key={index}><strong>{message.role === 'customer' ? 'You' : message.role === 'human' ? 'Delivery desk' : 'Delivery'}:</strong> {message.text}</p>)}
@@ -64,7 +64,7 @@ export function Chat({ id }) {
       <button type="submit" disabled={!view || busy || view.status === 'stopped'}>Send</button>
     </form>
     <p role="status">{feedback || (view?.status === 'pending' ? 'The request is not confirmed yet.' : '')}</p>
-    <button type="button" disabled={busy} onClick={() => { void refresh().then(() => setFeedback('')).catch(() => setFeedback('Couldn’t refresh the conversation.')); }}>Check status</button>
+    <button type="button" className="button-outline" disabled={busy} onClick={() => { void refresh().then(() => setFeedback('')).catch(() => setFeedback('Couldn’t refresh the conversation.')); }}>Check status</button>
     {view && <section><h2>Shipment timeline</h2><ol>
       {view.timeline.map((entry, index) => <li key={index}>{timelineLabels[entry.kind]}{entry.booking ? ` — ${entry.booking.date}, ${entry.booking.slot} (IST)` : ''}</li>)}
     </ol></section>}
