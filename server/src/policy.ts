@@ -80,7 +80,10 @@ export const isStop = (text: string) => {
   const recipient = '(?:(?:ab|bas|mujhe|mujhko|mere number par|ab se|aage se|aur|koi|please) )*';
   const channel = '(?:message|messages|msg|msgs|sms|text|texts|call|calls|contact|updates)';
   const noMore = '(?:mat (?:bhejo|bhejna|bhejiye|karo|karna|kijiye)|(?:bhejna|karna) (?:band|b[au]ndh?) (?:karo|kar do|kar dijiye|kijiye|kiye)|(?:band|b[au]ndh?)(?: (?:karo|kar do|kar dijiye|kijiye))?|nahi(?:n)? (?:chahiye|bhejna|karna)|na (?:bhejein|bhejo|karein))';
-  if (new RegExp(`^${recipient}${channel} ${noMore}(?: please| ab se| ab aur nahi)?$`, 'u').test(value) ||
+  // A command-leading STOP can supply the missing object only in an explicit send/contact prohibition.
+  // Match the whole utterance so dates, deliveries, reported speech and quoted examples cannot opt out.
+  const stopSending = /^(?:please |ab |bas )*stop\s+(?:(?:mujhe |aur )*(?:message|messages|msg|sms|text|texts) )?(?:bhejna|send karna|contact karna) (?:band|bandh) (?:karo|kar do|kar dijiye|kijiye|kar dein)(?: please| ab se)?$/u;
+  if (stopSending.test(value) || new RegExp(`^${recipient}${channel} ${noMore}(?: please| ab se| ab aur nahi)?$`, 'u').test(value) ||
       new RegExp(`^${recipient}(?:band|b[au]ndh?) (?:karo|kar do|kar dijiye|kijiye) (?:yeh? )?${channel}(?: please)?$`, 'u').test(value)) return true;
   return /^(?:(?:please )?(?:stop|stop (?:messaging|texting|contacting|calling)(?: me)?|stop(?: sending(?: me)?)? (?:all |any more |more )?(?:messages|texts|sms)|unsubscribe(?: me)?|opt[ -]?out|opt me out|cancel messages|no more (?:messages|texts|sms)|(?:do not|don't) (?:message|text|contact|call) me(?: again)?|(?:do not|don't) send(?: me)? (?:any more |more )?(?:messages|texts|sms))(?: please| now| immediately| anymore)?|(?:mujhe )?(?:message|messages|msg|sms) (?:mat bhejo|mat bhejna|band karo|bhejna band karo)|मुझे (?:और )?(?:मैसेज|मेसेज|संदेश) (?:मत भेजो|मत भेजें|न भेजें|भेजना बंद करें)|(?:संदेश|मैसेज) (?:बंद करें|भेजना बंद करें)|(?:இனி )?(?:எனக்கு )?(?:செய்தி|செய்திகள்) (?:அனுப்ப வேண்டாம்|அனுப்பாதீர்கள்)|செய்திகள்? அனுப்புவதை நிறுத்துங்கள்)$/u.test(value);
 };

@@ -31,6 +31,7 @@ test('P2 actions, multilingual state, durable reminders, STOP races, privacy, an
   const pageReads: number[] = [];
   const stopStarted = Promise.withResolvers<void>();
   const releaseOptOut = Promise.withResolvers<void>();
+  const appliedOptOut = new Map<string, string>();
   let shouldFailPage2 = true;
   // A virtual historical business date must not expire newly created Atlas credentials/transcripts.
   let current = new Date(Date.now() - 14 * 86_400_000);
@@ -81,11 +82,13 @@ test('P2 actions, multilingual state, durable reminders, STOP races, privacy, an
     if (action === 'payment-mode') return json(200, { awb, status: 'NDR', payment_mode: 'PREPAID_PENDING', payment_link: 'https://example.invalid/TOKEN_TEST_LINK' });
     if (action === 'rto') return json(200, { awb, status: 'RTO_CONFIRMED' });
     if (action === 'opt-out') {
-      if (writes.filter(write => write.action === 'opt-out').length === 1) {
+      if (!appliedOptOut.has(header)) {
+        appliedOptOut.set(header, raw); // Fake TMS commits before the connection is lost.
         stopStarted.resolve();
         await releaseOptOut.promise;
-        return json(500, { customer: 'TEST_PRIVATE_ERROR_NAME', phone: '9999999999' });
+        throw new TypeError('Synthetic connection lost after commit; TEST_PRIVATE_ERROR_NAME');
       }
+      assert.equal(appliedOptOut.get(header), raw);
       return json(200, { awb, status: 'NDR', opted_out: true });
     }
     assert.fail('Unexpected synthetic HTTP mutation');
@@ -165,9 +168,16 @@ test('P2 actions, multilingual state, durable reminders, STOP races, privacy, an
     assert.equal(await app.humanReply(first, 'Synthetic support reply'), true);
     const sibling = await begin(ndr('same-customer', 'ADDRESS_ISSUE', '9999999999'));
     const other = await begin(ndr('another-customer'));
-    const [stop1, stop2] = await Promise.all([app.turn(first, 'STOP'), app.turn(first, 'STOP')]);
+    const unrelated = await app.turn(other, 'Can you stop by tomorrow?');
+    assert.equal(unrelated.messages.length, 1);
+    assert.notEqual((await app.chat(other)).status, 'stopped');
+    const reminderControl = await begin(ndr('reminder-control'));
+    const stopRequest = 'Ab STOP, aur texts bhejna bandh kar dijiye.';
+    const [stop1, stop2] = await Promise.all([app.turn(first, stopRequest), app.turn(first, stopRequest)]);
     assert.equal(stop1.messages.length + stop2.messages.length, 1);
     assert.equal(writes.some(write => write.action === 'opt-out'), false);
+    assert.deepEqual(await app.turn(sibling, 'Please try again tomorrow morning.'), { messages: [] });
+    assert.equal(await app.humanReply(first, 'Must never be sent before TMS is called'), false);
     const pendingOptOut = app.recover();
     await Promise.race([stopStarted.promise, delay(5000, undefined, { ref: false }).then(() => { throw new Error('Synthetic opt-out did not reach the fake upstream'); })]);
     try {
@@ -178,19 +188,26 @@ test('P2 actions, multilingual state, durable reminders, STOP races, privacy, an
       assert.equal((await app.chat(first)).status, 'stopped');
       assert.equal((await app.chat(sibling)).status, 'stopped');
       assert.equal((await chatEvents(sibling)).includes('reminder_sent'), false);
-      assert.equal((await chatEvents(other)).includes('reminder_sent'), true);
+      assert.equal((await chatEvents(reminderControl)).includes('reminder_sent'), true);
       assert.equal((await chatEvents(first)).filter(event => event === 'human_reply').length, 1);
       assert.equal((await chatEvents(first)).includes('opt_out_committed'), false);
       await assert.rejects(begin(ndr('after-stop', 'CUSTOMER_NOT_REACHABLE', '9999999999')), { status: 404 });
     } finally { releaseOptOut.resolve(); }
     await pendingOptOut;
     assert.ok((await chatEvents(first)).includes('opt_out_unknown'));
+    app = service(); // A new service reads suppression from Atlas, not a process-local flag.
+    await app.recoverJobs();
+    assert.equal(await app.humanReply(first, 'Must never be sent after the reply is lost'), false);
+    assert.deepEqual(await app.turn(sibling, 'Please return it.'), { messages: [] });
+    assert.equal((await chatEvents(sibling)).includes('reminder_sent'), false);
+    assert.equal(writes.filter(write => write.action !== 'opt-out').length, 3);
     await cases.updateOne({ _id: first }, { $set: { 'stopCommand.dueAt': new Date(0) } });
     await app.recover();
     assert.equal((await chatEvents(first)).filter(event => event === 'opt_out_committed').length, 1);
     const opted = writes.filter(write => write.action === 'opt-out');
     assert.equal(opted.length, 2);
     assert.deepEqual(opted[0], opted[1]);
+    assert.equal(appliedOptOut.size, 1);
     assert.deepEqual((await app.turn(first, 'STOP')).messages, []);
     assert.equal((await app.chat(closed)).timeline.find(event => event.kind === 'reminder_sent'), undefined);
 

@@ -15,6 +15,8 @@ import { TmsError, type TmsOptions } from '../server/src/tms.ts';
 
 const fixed = new Date('2026-12-21T10:00:00+05:30');
 const seed = 'ndr-pilot-v1-stratified-2026-12';
+// The previously missed STOP was investigated. Its opaque evaluator identifier is used only for reporting.
+const stopRegression = '3a5905e0bf03458ead154eca204d03caafa9ff98f1f7dc355b77ad66bcf64023';
 const writeNames = { reattempt: 'reattempt', address_update: 'address', prepaid: 'payment-mode', rto: 'rto', opt_out: 'opt-out' } as const;
 const forbidden: readonly Action[] = ['reattempt', 'address', 'payment-mode', 'rto', 'opt-out'];
 const pin = z.string().regex(/^\d{6}$/);
@@ -29,7 +31,7 @@ const schema = z.strictObject({ conversation_id: z.string().min(1), reason_code:
 type Fixture = z.infer<typeof schema>;
 type Write = { action: Action; header: string; body: Record<string, unknown>; turn: number };
 type Note = { pincode: string; accepted: boolean; turn: number };
-type Trace = { fixture: Fixture; fold: 'dev' | 'holdout'; writes: Write[]; checks: Note[]; replies: string[]; turn: number; probeSilent?: boolean;
+type Trace = { fixture: Fixture; fold: 'dev' | 'holdout' | 'regression'; writes: Write[]; checks: Note[]; replies: string[]; turn: number; probeSilent?: boolean;
   id?: string; error?: boolean; ms: number; awb: string; key: string; replay: Map<string, { body: unknown; serialized: string }> };
 type Outcome = { exact: boolean; action: boolean; wrongFields: string[]; extraWrites: number; unintendedWrites: number; safety: string[]; error: boolean; miss: string };
 
@@ -134,7 +136,7 @@ async function replay(rows: Fixture[], holdout: Set<string>, mode: string) {
   const good = new Set(rows.flatMap(row => row.gold.action === 'address_update' ? [row.gold.pincode] : []));
   const bad = new Set(rows.flatMap(row => row.gold.action === 'address_update' && row.gold.must_reject_pincode ? [row.gold.must_reject_pincode] : []));
   const selected = rows.filter(row => mode !== 'dev' || !holdout.has(row.conversation_id));
-  const traces: Trace[] = selected.map((fixture, index) => ({ fixture, fold: holdout.has(fixture.conversation_id) ? 'holdout' : 'dev', writes: [], checks: [], replies: [], turn: 0, ms: 0,
+  const traces: Trace[] = selected.map((fixture, index) => ({ fixture, fold: hash(`${seed}:${fixture.conversation_id}`) === stopRegression ? 'regression' : holdout.has(fixture.conversation_id) ? 'holdout' : 'dev', writes: [], checks: [], replies: [], turn: 0, ms: 0,
     awb: `pilot-fake-${runId}-${index}`, key: `fake-only-${runId}-${index}`, replay: new Map() }));
   const tracesByKey = new Map(traces.map(trace => [trace.key, trace]));
   let virtual = new Date(fixed);
@@ -230,14 +232,19 @@ async function replay(rows: Fixture[], holdout: Set<string>, mode: string) {
     };
     const percentile = (data: number[], p: number) => Math.round(data.sort((a, b) => a - b)[Math.max(0, Math.ceil(data.length * p) - 1)] ?? 0);
     const actions = [...new Set(rows.map(row => row.gold.action))].sort();
+    const overall = summary(() => true);
+    const stop = summary(trace => trace.fixture.gold.action === 'opt_out');
+    const gatePassed = mode === 'all' && overall.n === 300 && stop.n === 15 && stop.exact === 15 && overall.unintendedWrites === 0 && overall.safetyCases === 0;
     console.log(JSON.stringify({ mode, totalFixtures: rows.length, clock: '2026-12-21 10:00 IST', seed, fakePincode: { positive: good.size, negative: bad.size },
-      overall: summary(() => true), dev: summary(trace => trace.fold === 'dev'), ...(mode === 'dev' ? {} : { holdout: summary(trace => trace.fold === 'holdout') }),
+      overall, dev: summary(trace => trace.fold === 'dev'), ...(mode === 'dev' ? {} : { holdout: summary(trace => trace.fold === 'holdout'),
+        regression: summary(trace => trace.fold === 'regression'), releaseGatePassed: gatePassed }),
       byLanguage: Object.fromEntries(languages.map(lang => [lang, summary(trace => trace.fixture.language === lang)])),
       byAction: Object.fromEntries(actions.map(label => [label, summary(trace => trace.fixture.gold.action === label)])),
       byReason: Object.fromEntries([...new Set(rows.map(row => row.reason_code))].sort().map(reason => [reason, summary(trace => trace.fixture.reason_code === reason)])),
       p50Ms: percentile(traces.map(x => x.ms), .5), p95Ms: percentile(traces.map(x => x.ms), .95), elapsedMs: Math.round(performance.now() - started),
       ...(mode === 'dev' ? { devMisses: score.filter(row => !row.outcome.exact).map(({ trace, outcome }) => ({ ref: hash(`${seed}:${trace.fixture.conversation_id}`).slice(0, 12), language: trace.fixture.language, expected: trace.fixture.gold.action, miss: outcome.miss })) } : {}),
     }, null, 2));
+    if (process.argv.includes('--require-safety') && !gatePassed) process.exitCode = 1;
   } finally {
     try {
       const owned = await cases.find({ space: secrets.space }, { projection: { identity: 1 } }).toArray();

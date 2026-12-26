@@ -192,7 +192,7 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
       expect(final.command.state).toBe('committed');
       expect(final.timeline.filter((event: { kind: string }) => event.kind === 'reattempt_committed')).toHaveLength(1);
       expect(local.bookings()).toBe(1);
-      const stopped = await customer.request.post(`${origin}/api/chat/${caseId}/messages`, { data: { text: 'STOP' } });
+      const stopped = await customer.request.post(`${origin}/api/chat/${caseId}/messages`, { data: { text: 'Please STOP SMS send karna band kar do.' } });
       expect((await stopped.json()).messages).toHaveLength(1);
       // Opt-out reconciliation can advance the version while a human has an old case tab open; STOP must win in either case.
       const afterStop = await operator.request.post(`${path}/messages`, { headers: { Origin: origin }, data: { version: final.version, text: 'This must not be sent' } });
