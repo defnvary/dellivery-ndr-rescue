@@ -127,12 +127,20 @@ Tested application commit **`6933780f14fc2a07ef1928e494a40a3e24aa5adb`**. GPT 6.
 - The opt-out fault test committed upstream, lost the reply, and recovered from Atlas in a new service instance. Bot and human replies and the sibling reminder remained blocked before dispatch and while the result was pending/unknown. Two attempts reused the same key/body; one upstream opt-out and one committed event. Playwright verified a Hinglish STOP blocked the authenticated ops send. P1/P2 and live disposable demo polling smokes passed from the candidate with no change to the owner's demo.
 - Awaiting owner approval/provisioning of always-on hosting. Render still reports one Free instance and `8f866d1` live. A readiness probe returned 503 before a later 200; no hosting change, push, or deployment was made. Post-deploy exact-commit check, disposable judge/readback smoke, and incognito ops walkthrough remain open. No publication or submission.
 
+## P4 deployment — 2026-12-26, 20:54 IST
+
+With the owner's approval to deploy ahead of the hosting upgrade, pushed only tested code SHA **`6933780f14fc2a07ef1928e494a40a3e24aa5adb`** to the existing private repo. Render reports deploy **`dep-dcntn56q1p3s73ccnbvg`** live for that exact full SHA; HTTPS `/readyz` returned 200. Render is still Free; no paid or workspace change was made.
+
+- Deployed P1 judge smoke passed on a fresh disposable tenant: both judge POSTs returned 200; independent shipment GET confirmed one reattempt for 2026-12-28 morning IST. Anonymous inbox access returned 401; the demo operator could not list or open the evaluator case (detail 404).
+- The first deployed P2 smoke stopped after the negative pincode check, during address correction/confirmation; failure cause was not established. A new disposable-tenant run passed address, prepaid, RTO and STOP with independent TMS readback; the negative pincode left the address unchanged. A separate deployed Hinglish probe passed: an unrelated “stop by tomorrow” did not opt out; an explicit stop-sending request returned one acknowledgment; a later booking request and repeated STOP returned no replies. TMS independently showed one opt-out event and no reattempt. Fault injection remained local.
+- The incognito Playwright walkthrough passed using the private judge handoff and fresh operator/customer Chromium contexts. The deployed code, demo tenant settings, credentials, and repo visibility were not changed during verification. No publication or submission. Owner follow-up: upgrade the service to always-on and confirm availability through Jan 31.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
 - [x] P2 — local checks, live disposable demo poll and production judge-to-TMS smoke verified
 - [x] P3 — ops, metrics, P1/P2 regressions and deployed private-context walkthrough verified
-- [ ] P4 — candidate safety and local release checks passed; waiting for always-on hosting approval and deployed verification
+- [ ] P4 — safety gate, exact deploy and live verification passed; always-on hosting remains an owner follow-up
 
 For each session append: date/time IST, changed paths, model/tool use (if any), what the entrant independently reviewed, commands and results, live/redacted evidence, open risks, next action. For each assumption from the specs record `verified`, `changed`, or `still unknown` with a short explanation. Never include bearer, customer text or raw TMS response examples.
