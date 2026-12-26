@@ -43,7 +43,7 @@ npm run smoke:p1               # local Express + Atlas test + real disposable TM
 npm run smoke:p2               # address, prepaid, return and STOP + redacted TMS readback
 npm run smoke:p2:demo          # disposable live demo feed + capped enrollment/restart in Atlas test
 npm run test:e2e               # build first; Chromium + fake HTTP TMS + Atlas test
-npm run test:e2e:prod          # fresh Chromium contexts on Render; private .env.ops required
+npm run test:e2e:prod          # fresh Chromium contexts on Render; uses the configured demo login
 ```
 
 Optionally build first and set `P1_BROWSER_BIN=/path/to/chromium` for `smoke:p1` to check the rendered opening and booked timeline. After the owner deploys P1, run `P1_SMOKE_URL=https://<approved-host> npm run smoke:p1` to check the deployed build; this creates a new disposable TMS tenant and exercises the judge API.
@@ -70,12 +70,20 @@ The app uses deterministic templates for English, Hinglish, Hindi and Tamil. It 
 
 Set `TMS_DEMO_API_KEY` to a dedicated sandbox key and `TMS_DEMO_AWBS` to explicitly allowed synthetic AWBs from that tenant. With either unset no enrollment occurs. `DEMO_ENROLLMENT_LIMIT` defaults to 10 and `TMS_POLL_INTERVAL_SECONDS` to 60. The poller follows saved page cursors through the open feed, dedupes by tenant/NDR, and never polls judge credentials. The judge router rejects the demo key and demo conversation IDs. Keep a single Render instance; demo enrollment assumes one poller. `TMS_DEMO_INITIAL_PAGE` can point to a known synthetic cohort page before the first checkpoint; subsequent polls follow the saved cursor and restart from page 1 at the end.
 
-## Demo access and walkthrough
+## Judge walkthrough
 
-1. **Owner only:** Run `node scripts/judge-demo-access.ts` on the setup machine. It copies just the synthetic demo URL, email and password into ignored `private/judge-demo.env` (`0600`). Send those sign-in details through the private judge channel; do not share `.env.ops`, add the password to Git, or use a public submission field. This is an account for synthetic cases only; it grants no GitHub, Atlas, Render, live TMS, or evaluator access.
-2. **Judge:** Open [Delivery ops on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) in a private window. Sign in with `demo-ops@example.test` and the demo-only password supplied privately. No local `.env.ops`, GitHub account, TMS key, or setup is required. The public login page does not reveal cases without a credential.
-3. Filter to `CUSTOMER_NOT_REACHABLE`, open the case, and open **Open customer chat** in another private context. Use **Take over** in ops; a customer reply is visible in the ops transcript without a bot response or new bot write. Send a human reply, then **Check status** in the customer tab. Use **Release to bot**, then send a language preference such as “Please reply in English” to see automation resume without placing a shipment write.
-4. Use **Refresh case** for live TMS state. Takeover does not cancel an outbound write already in flight. STOP prevents any further human or bot reply and works even when a TMS opt-out is pending. Avoid STOP or real write actions on the shared walkthrough case unless intentionally testing a disposable case; those actions are durable. Only synthetic demo cases are visible in ops.
+1. In an incognito window, open [Delivery ops on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/ops). Sign in with the **public synthetic-demo account**:
+   - Email: `demo-ops@example.test`
+   - Password: `xJo7KKzNC6IbhMh9PEth-epj`
+
+   No GitHub account, TMS key, or local setup is required. If Render is waking from idle, wait for the sign-in form.
+2. Filter **Failure reason** to `CUSTOMER_NOT_REACHABLE` and **Language** to **English**. Open the case and open **Open customer chat** in a separate browser context if available. You should see the missed-delivery opening.
+3. In ops, click **Take over**. In chat, send “Please try again tomorrow morning.” The bot stays silent and no new TMS write is staged. **Refresh case** in ops to see the message in the transcript.
+4. Send a **Human reply** such as “The delivery desk is here to help.” In chat, click **Check status** to see it. In ops, click **Release to bot**. In chat, send “Please reply in English” to see automation resume without staging a new booking. The bot may show an existing outcome. **Sign out** of ops when done.
+
+Only synthetic cases are shown. To keep the walkthrough repeatable, do not send STOP, book a slot while the bot owns the case, or mark it resolved. Takeover never claims to cancel an in-flight write.
+
+This password is unique to the synthetic demo and is intentionally public; do not reuse it. The account cannot access evaluator cases, admin functions, or infrastructure. Do not put real customer data into the shared demo or share any environment or credential handoff files.
 
 For a fresh deployment use `node scripts/p3-prepare-demo.ts https://<approved-host>` from an allowlisted machine. It prepares a disposable synthetic cohort and an ignored `.env.ops` (`0600`). Set `APP_ORIGIN`, `OPS_DEMO_EMAIL`, `OPS_DEMO_PASSWORD_HASH`, `TMS_DEMO_API_KEY`, `TMS_DEMO_AWBS`, `DEMO_ENROLLMENT_LIMIT`, and `TMS_DEMO_INITIAL_PAGE` from that file in the host secret store; never upload the file or the plaintext `OPS_DEMO_PASSWORD`. Keep existing Atlas and evaluator secrets. Ops uses one salted password verifier, HTTP-only SameSite cookies (`Secure` on Render), exact-origin mutation checks, and a rate-limited login. No public sign-up or production/customer credential is needed.
 

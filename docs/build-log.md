@@ -143,6 +143,22 @@ No application code, environment settings or deployment changed. Render still re
 - **Judge access:** Playwright passed in fresh isolated Chromium contexts using only the ignored private judge handoff. Cleared inherited login values before starting; `.env.ops` was not loaded. Sign-in, takeover, bot silence, human reply, release and sign-out passed. No shared demo shipment write was made.
 - **Pre-publication scan:** Gitleaks (redacted) returned no findings in the tracked worktree or Git history. A second scan of 68 tracked files, 173 history/reflog blobs and the built browser assets found no configured secret values, tracked private paths, matches to 300 raw pilot rows or 75 distinct long pilot turns, or exact copies of the private pilot artifacts. The private handoff and raw pilot files remain ignored. Repo visibility and submission remain owner-only.
 
+## Judge access verification — 2026-12-26, 23:12 IST
+
+Verified live Render commit `40364eb` (deploy `dep-dcnvl8uq1p3s73cfhhk0`) using the existing `/ops` login. Playwright passed in two fresh Chromium contexts with no saved login and only the synthetic URL, email, and password from the private handoff; inherited login values were cleared and `.env.ops` was not loaded. The login saw two synthetic cases. The walkthrough opened customer chat, took over, observed silence/no new TMS write, sent and viewed a human reply, released to bot, and signed out. The shared case's TMS command was unchanged.
+
+Direct HTTPS checks with the authenticated demo cookie: synthetic inbox/detail 200; anonymous inbox 401; a fresh disposable evaluator case was absent from the list, detail returned 404, and all five operator mutations (`takeover`, `release`, `resolve`, `notes`, `messages`) returned 404 for that case. Five representative direct admin/settings/users/reset requests returned 404. No admin handler is mounted. No credentials, evaluator IDs, or private files were logged or committed.
+
+The README now has a repeatable Judge walkthrough. No official private credential channel could be verified from the materials available here; credential handoff remains blocked on the owner identifying one or explicitly approving publication of the synthetic-only password. The live service is still Free and can cold-start. Recheck the synthetic cohort before judging if retained cases expire. No new login flow, server change, publication or submission.
+
+## Public synthetic judge login — 2026-12-26, 23:18 IST
+
+Owner approved making only the dedicated synthetic login public in the README. Generated a new demo-only password; it did not match any configured local secret. Updated just `OPS_DEMO_PASSWORD_HASH` in Render, invalidating existing demo sessions without touching the TMS, Atlas, or evaluator credentials. Render deploy `dep-dcnvqvmi0phs73cm25kg` served `40364eb`; public `/readyz` returned 200.
+
+Read the sign-in URL, email and password directly from the README and ran Playwright twice sequentially in separate fresh Chromium contexts. Both operators viewed the synthetic cohort, took over, saw no bot reply/new write, sent a human reply, released, and signed out. Direct HTTP with the new public login exposed two synthetic cases; anonymous inbox returned 401. A fresh disposable evaluator case was absent from the list and its detail plus all five ops mutations returned 404. Five representative admin/settings/users/reset requests returned 404. The walkthrough did not mutate a shared shipment in TMS.
+
+Only the approved public login appears in the README. Neither private environment file nor any infrastructure credential is tracked or published. Repository visibility stays private; no submission. Remaining operational caveats: Render Free can cold-start, and the owner should check the retained synthetic cohort immediately before judging.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
