@@ -11,7 +11,9 @@ input, select, textarea { background-color: #fff; }
 .ops section { margin-block: 2.4rem; }
 .ops label { display: inline-flex; flex-direction: column; margin: .4rem 1rem .4rem 0; max-width: 100%; }
 .ops textarea { min-width: min(32rem, 65vw); }
-.ops form button { vertical-align: bottom; }
+.ops-form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .8rem 1rem; }
+.ops-form-row h2 { flex-basis: 100%; margin-bottom: .8rem; }
+.ops .ops-form-row label, .ops-form-row input, .ops-form-row textarea, .ops-form-row button { margin: 0; }
 .metrics { display: flex; flex-wrap: wrap; gap: 1.8rem; }
 .metrics dd { margin: .4rem 0 0; font-weight: 650; }
 .table-wrap { overflow-x: auto; }

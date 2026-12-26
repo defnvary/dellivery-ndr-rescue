@@ -101,6 +101,15 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     expect(cross.status()).toBe(403);
     await page.goto(`${origin}/ops`);
     await expect(page.getByRole('heading', { name: 'Operator sign-in' })).toBeVisible();
+    if (local) {
+      const controls = await Promise.all([
+        page.getByLabel('Operator email').boundingBox(),
+        page.getByLabel('Password').boundingBox(),
+        page.getByRole('button', { name: 'Sign in', exact: true }).boundingBox(),
+      ]);
+      const bottoms = controls.map(box => { assert.ok(box); return box.y + box.height; });
+      expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
+    }
     await page.getByLabel('Operator email').fill(email);
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -128,6 +137,12 @@ test('fresh browser: operator takeover silences bot, human replies, release rest
     const row = page.getByRole('row').filter({ hasText: 'CUSTOMER_NOT_REACHABLE' });
     await row.getByRole('button', { name: /Open case/ }).click();
     await expect(page.getByRole('heading', { name: 'Case detail' })).toBeVisible();
+    if (local) {
+      const note = await page.getByLabel('Internal note').boundingBox();
+      const save = await page.getByRole('button', { name: 'Save note', exact: true }).boundingBox();
+      assert.ok(note && save);
+      expect(Math.abs(note.y + note.height - save.y - save.height)).toBeLessThanOrEqual(1);
+    }
     const href = await page.getByRole('link', { name: 'Open customer chat' }).getAttribute('href');
     if (!href) throw new Error('Missing private chat link');
     const caseId = href.split('=')[1];

@@ -113,7 +113,7 @@ export function Ops() {
     <p>Synthetic demo tenant only. Evaluator cases are not shown.</p>
     {mode === 'checking' && <p>Checking session…</p>}
     {mode === 'unavailable' && <button onClick={() => { setFeedback(''); void reload().catch(report); }}>Retry inbox</button>}
-    {mode === 'login' && <form onSubmit={login}>
+    {mode === 'login' && <form className="ops-form-row" onSubmit={login}>
       <h2>Operator sign-in</h2>
       <label>Operator email <input type="email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
       <label>Password <input type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
@@ -166,7 +166,7 @@ export function Ops() {
           : <><button disabled={busy} onClick={() => { void mutate('release'); }}>Release to bot</button>{' '}
             <button disabled={busy || detail.status === 'resolved' || ['in_flight', 'queued', 'unknown'].includes(detail.command?.state ?? '')}
               onClick={() => { void mutate('resolve'); }}>Mark resolved</button>
-            <form onSubmit={event => { event.preventDefault(); void mutate('messages', text); }}>
+            <form className="ops-form-row" onSubmit={event => { event.preventDefault(); void mutate('messages', text); }}>
               <label>Human reply <textarea required maxLength={600} value={text} onChange={event => setText(event.target.value)} /></label>
               <button disabled={busy || !text.trim()}>Send human reply</button>
             </form></>}
@@ -174,7 +174,7 @@ export function Ops() {
         <h3>Shipment timeline</h3><ol>{detail.timeline.map((item, index) => <li key={index}>{time(item.at)} IST · {timelineLabels[item.kind]}
           {item.booking ? ` · ${item.booking.date}, ${item.booking.slot}` : ''}</li>)}</ol>
         <h3>Private ops notes</h3><ul>{detail.notes.map((item, index) => <li key={index}>{time(item.at)}: {item.text}</li>)}</ul>
-        <form onSubmit={event => { event.preventDefault(); void mutate('notes', note); }}>
+        <form className="ops-form-row" onSubmit={event => { event.preventDefault(); void mutate('notes', note); }}>
           <label>Internal note <textarea required maxLength={600} value={note} onChange={event => setNote(event.target.value)} /></label>
           <button disabled={busy || !note.trim()}>Save note</button>
         </form>
