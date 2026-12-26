@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-**Status:** [P3 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The sign-in-only [demo ops inbox](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) uses a dedicated synthetic tenant. Production smoke checks passed for reschedule, address correction, prepaid, return and opt-out. Evaluator routes require the caller’s TMS key only to start, never an ops login. The local [P4 pilot report](docs/pilot-report.md) records 95.7% exact match and one remaining STOP miss; the P4 candidate has not replaced the live demo.
+**Status:** [P3 is live on Render](https://dellivery-ndr-rescue-nlbh.onrender.com/). The sign-in-only [demo ops inbox](https://dellivery-ndr-rescue-nlbh.onrender.com/ops) uses a dedicated synthetic tenant. Production smoke checks passed for reschedule, address correction, prepaid, return and opt-out. Evaluator routes require the caller’s TMS key only to start, never an ops login. The local [P4 pilot report](docs/pilot-report.md) records 96.0% exact match, 15/15 STOP cases, and no unintended writes. The P4 candidate awaits always-on hosting approval and has not replaced the live demo.
 
 ## Configure Atlas
 

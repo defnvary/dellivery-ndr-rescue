@@ -118,12 +118,21 @@ GPT 6.2 Sol built the private deterministic replay in `scripts/pilot.ts`, improv
 - **Privacy:** Gitleaks Git-history scan and an exact-value scan found no configured secrets or private pilot files in history or the built browser assets. Private handoff generated as ignored `private/judge-demo.env` (`0600`); only synthetic credentials. No raw fixtures, login material or recordings added. The entrant must deliver that access through the private judge channel; setup and walkthrough are in `README.md`.
 - **Owner/release blockers:** Render reports one Free instance, not always-on; approval for a non-sleeping plan and uptime through Jan 31 still needed. Repo remains private at entrant direction. The local P4 candidate must clear the unresolved opt-out safety case with a new blind safety set before promotion. No claims about hidden tests or downstream delivery success. Entrant publication and submission deliberately not performed.
 
+## P4 STOP release gate — 2026-12-26, 18:38–18:46 IST
+
+Tested application commit **`6933780f14fc2a07ef1928e494a40a3e24aa5adb`**. GPT 6.2 Sol added an anchored Hinglish stop-sending grammar and synthetic positive/negative cases (including “stop by tomorrow”, quoted speech, and delivery-specific commands). The production policy does not contain a pilot-case lookup; RTO rules were unchanged.
+
+- `npm run eval:pilot -- --require-safety` passed: **288/300 (96.0%)**, dev 211/219, remaining holdout **76/80 (95.0%)**, separately classified STOP regression **1/1**. **15/15 STOP**, zero unintended/extra writes, zero measured safety or field failures. The investigated case is no longer counted in holdout. See [`pilot-report.md`](pilot-report.md) for details.
+- Clean install, typecheck, 78 unit tests, production build, Git-history secret scan, app-only Docker smoke, three serial Atlas integrations, and local Playwright passed. A local Docker registry stall was resolved with host networking for the build only (runtime smoke used network isolation); Atlas integration passed when run separately in serial mode after an intermittent connection failure in the parallel run.
+- The opt-out fault test committed upstream, lost the reply, and recovered from Atlas in a new service instance. Bot and human replies and the sibling reminder remained blocked before dispatch and while the result was pending/unknown. Two attempts reused the same key/body; one upstream opt-out and one committed event. Playwright verified a Hinglish STOP blocked the authenticated ops send. P1/P2 and live disposable demo polling smokes passed from the candidate with no change to the owner's demo.
+- Awaiting owner approval/provisioning of always-on hosting. Render still reports one Free instance and `8f866d1` live. A readiness probe returned 503 before a later 200; no hosting change, push, or deployment was made. Post-deploy exact-commit check, disposable judge/readback smoke, and incognito ops walkthrough remain open. No publication or submission.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
 - [x] P2 — local checks, live disposable demo poll and production judge-to-TMS smoke verified
 - [x] P3 — ops, metrics, P1/P2 regressions and deployed private-context walkthrough verified
-- [ ] P4 — implemented and measured locally; release held for one STOP miss and owner always-on/publication gates
+- [ ] P4 — candidate safety and local release checks passed; waiting for always-on hosting approval and deployed verification
 
 For each session append: date/time IST, changed paths, model/tool use (if any), what the entrant independently reviewed, commands and results, live/redacted evidence, open risks, next action. For each assumption from the specs record `verified`, `changed`, or `still unknown` with a short explanation. Never include bearer, customer text or raw TMS response examples.
