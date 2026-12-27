@@ -159,12 +159,20 @@ Read the sign-in URL, email and password directly from the README and ran Playwr
 
 Only the approved public login appears in the README. Neither private environment file nor any infrastructure credential is tracked or published. Repository visibility stays private; no submission. Remaining operational caveats: Render Free can cold-start, and the owner should check the retained synthetic cohort immediately before judging.
 
+## Northflank cutover verification — 2026-12-27, 12:49 IST
+
+Verified the owner-operated migration to `https://dellivery.defnvary.com`. Read-only Northflank MCP confirmed one configured instance for `default/dellivery-ndr-rescue`, build `SUCCESS`, deployment `COMPLETED`, bound custom domain, and deployed SHA `1da6551fcc43d86feb09bf8efafe507b46377863`. Public HTTPS `/healthz`, `/readyz`, and `/ops` returned 200. The provider documents always-on/no-sleep services even on Sandbox. This verifies the replacement for the Render Free idle policy; it is not a measured 15-minute no-traffic test, a restart test, or proof of uptime through Jan 31. No Northflank subscription, plan, settings, credentials, or deployment were changed.
+
+- Both judge POSTs passed on a new disposable tenant. Independent TMS readback confirmed exactly one reschedule. A separate disposable run verified the rejected pincode left the address unchanged, the address correction matched, and prepaid, return, and STOP each had one matching TMS event. Post-STOP requests staged no booking and received no replies.
+- Two consecutive fresh incognito-style Playwright sessions passed with only the public README login: takeover, bot silence, human reply, release, and logout. Anonymous inbox returned 401, the demo operator could not list the evaluator case or access its detail (404), and five representative direct admin/settings/users/reset requests returned 404. No shared demo shipment write was made.
+- README and release checklist now point to Northflank. Availability and synthetic cohort retention through Jan 31 remain operational follow-ups. No public repo change or submission.
+
 ## Milestones
 
 - [x] P0 — skeleton, live TMS contract probe, Atlas dev/test, public HTTPS readiness, and hosted restart persistence verified
 - [x] P1 — judge-to-TMS reattempt, local crash recovery, and deployed disposable-tenant smoke verified
 - [x] P2 — local checks, live disposable demo poll and production judge-to-TMS smoke verified
 - [x] P3 — ops, metrics, P1/P2 regressions and deployed private-context walkthrough verified
-- [ ] P4 — safety gate, exact deploy and live verification passed; always-on hosting remains an owner follow-up
+- [x] P4 — safety gate and Northflank live verification passed; continued uptime and submission are owner follow-ups
 
 For each session append: date/time IST, changed paths, model/tool use (if any), what the entrant independently reviewed, commands and results, live/redacted evidence, open risks, next action. For each assumption from the specs record `verified`, `changed`, or `still unknown` with a short explanation. Never include bearer, customer text or raw TMS response examples.
