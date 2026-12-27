@@ -1,0 +1,16 @@
+info:
+  name: Start evaluator conversation
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: "{{appUrl}}/api/eval/conversations"
+  body:
+    type: json
+    data: |-
+      {
+        "awb": "{{awb}}",
+        "tms_api_key": "{{sandboxKey}}"
+      }
+settings:
+  followRedirects: false

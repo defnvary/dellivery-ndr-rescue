@@ -87,6 +87,39 @@ This password is unique to the synthetic demo and is intentionally public; do no
 
 For a fresh deployment use `node scripts/p3-prepare-demo.ts https://<approved-host>` from an allowlisted machine. It prepares a disposable synthetic cohort and an ignored `.env.ops` (`0600`). Set `APP_ORIGIN`, `OPS_DEMO_EMAIL`, `OPS_DEMO_PASSWORD_HASH`, `TMS_DEMO_API_KEY`, `TMS_DEMO_AWBS`, `DEMO_ENROLLMENT_LIMIT`, and `TMS_DEMO_INITIAL_PAGE` from that file in the host secret store; never upload the file or the plaintext `OPS_DEMO_PASSWORD`. Keep existing Atlas and evaluator secrets. Ops uses one salted password verifier, HTTP-only SameSite cookies (`Secure` in production), exact-origin mutation checks, and a rate-limited login. No public sign-up or production/customer credential is needed.
 
+## Live smoke with Bruno or curl
+
+Open [`tools/bruno/`](tools/bruno/) as a collection in Bruno and select **Live Smoke**. Use a fresh `CUSTOMER_NOT_REACHABLE` NDR in a disposable sandbox tenant, not the shared demo or judge data. Keep `appUrl` and `tmsUrl` on the intended HTTPS hosts, fill `awb`, and set `sandboxKey` in Bruno’s **Secrets** tab. Run the four requests in order, copying `conversation_id` from request 2 into `conversationId` before request 3. If tomorrow is Sunday in IST, edit the reply to request another valid day within the next three days. Don’t save responses or commit populated variables.
+
+Equivalent Bash commands (requires `jq`):
+
+```bash
+APP_URL=https://dellivery.defnvary.com
+TMS_URL=https://d2fx6o52qv8n2b.cloudfront.net
+read -r -p 'Disposable sandbox AWB: ' AWB
+read -rs -p 'Disposable sandbox key: ' SANDBOX_KEY; printf '\n'
+export AWB SANDBOX_KEY
+
+curl -fsS "$APP_URL/readyz"
+
+CONVERSATION_ID=$(
+  jq -n '{awb: env.AWB, tms_api_key: env.SANDBOX_KEY}' |
+    curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+      "$APP_URL/api/eval/conversations" | jq -er '.conversation_id'
+)
+
+curl -fsS -H 'Content-Type: application/json' \
+  --data '{"text":"Please try again tomorrow morning."}' \
+  "$APP_URL/api/eval/conversations/$CONVERSATION_ID/messages"
+
+curl -fsS --header @<(printf 'Authorization: Bearer %s\n' "$SANDBOX_KEY") \
+  "$TMS_URL/v1/shipments/$AWB" |
+  jq '{status, next_attempt, schedule_events: ([.timeline[] | select(.event == "REATTEMPT_SCHEDULED")] | length)}'
+unset AWB SANDBOX_KEY CONVERSATION_ID
+```
+
+Check readiness is `{"status":"ready"}` and the reply confirms the requested slot. The independent TMS GET should show `status: REATTEMPT_SCHEDULED`, the exact requested IST date and slot in `next_attempt`, and one `REATTEMPT_SCHEDULED` timeline event on the fresh shipment. A pending reply is not success: recheck TMS rather than creating another case or booking.
+
 ## Specs and evidence
 
 - [`PLAN.md`](PLAN.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) — milestone boundaries and shipped design.
