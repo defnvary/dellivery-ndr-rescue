@@ -87,6 +87,24 @@ This password is unique to the synthetic demo and is intentionally public; do no
 
 For a fresh deployment use `node scripts/p3-prepare-demo.ts https://<approved-host>` from an allowlisted machine. It prepares a disposable synthetic cohort and an ignored `.env.ops` (`0600`). Set `APP_ORIGIN`, `OPS_DEMO_EMAIL`, `OPS_DEMO_PASSWORD_HASH`, `TMS_DEMO_API_KEY`, `TMS_DEMO_AWBS`, `DEMO_ENROLLMENT_LIMIT`, and `TMS_DEMO_INITIAL_PAGE` from that file in the host secret store; never upload the file or the plaintext `OPS_DEMO_PASSWORD`. Keep existing Atlas and evaluator secrets. Ops uses one salted password verifier, HTTP-only SameSite cookies (`Secure` in production), exact-origin mutation checks, and a rate-limited login. No public sign-up or production/customer credential is needed.
 
+## Live smoke with Hurl
+
+With [Hurl](https://hurl.dev/) installed, run this from the repo root (Bash and GNU `date`). It creates a **fresh disposable TMS tenant** and one synthetic shipment, so no key, AWB, or conversation ID needs to be supplied. The test makes one real sandbox booking; it does not touch the shared demo tenant.
+
+```bash
+booking_date=$(TZ=Asia/Kolkata date -d tomorrow +%F)
+if [ "$(TZ=Asia/Kolkata date -d "$booking_date" +%u)" = 7 ]; then
+  booking_date=$(TZ=Asia/Kolkata date -d '2 days' +%F)
+fi
+hurl --test tools/hurl/live-smoke.hurl \
+  --variable app_url=https://dellivery.defnvary.com \
+  --variable tms_url=https://d2fx6o52qv8n2b.cloudfront.net \
+  --variable run_id="$(node -p 'crypto.randomUUID()')" \
+  --variable booking_date="$booking_date"
+```
+
+The [request file](tools/hurl/live-smoke.hurl) checks readiness, runs both evaluator endpoints, then reads the shipment directly from TMS. It expects `REATTEMPT_SCHEDULED`, the exact requested date and morning slot in `next_attempt`, and exactly one matching timeline event. A pending reply fails the check; inspect the existing shipment before issuing another booking. Keep failed-run diagnostics private: they may contain captured sandbox data. Do not save or commit keys or responses.
+
 ## Specs and evidence
 
 - [`PLAN.md`](PLAN.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) — milestone boundaries and shipped design.
